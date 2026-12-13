@@ -6,6 +6,8 @@ Look development checks have run locally on macOS arm64 with OpenUSD 26.08. [Loo
 
 The project-authored ASCII FBX 7.4 fixture `animation.fbx` has two takes and uses centimeters, Z-up, and 30 fps. Its transform and timing expectations come from hand-authored linear curves. Animation checks have run locally on macOS arm64 with OpenUSD 26.08.
 
+An additional local check opens Amazon Lumberyard Bistro v5.2 Exterior, Interior, and Interior Wine with the default animation settings. All three export directly to USDC and reopen in OpenUSD 26.08. The Wine variant exercises a partially mapped UV set. The asset is a manual verification input obtained separately from the project fixtures.
+
 | Capability | Status | Evidence and limits |
 |---|---|---|
 | ASCII FBX 7.4 | Supported | The project fixtures open through `Usd.Stage.Open`, pass `usdchecker`, and export as USDA with `usdcat`. |
@@ -13,12 +15,12 @@ The project-authored ASCII FBX 7.4 fixture `animation.fbx` has two takes and use
 | Other FBX versions and encodings | Untested | Awaiting fixtures and numeric expectations. |
 | Hierarchy, polygon topology, and evaluated transforms | Partial | Tests cover triangles and quads, geometric transform isolation, name collisions, axis and unit conversion, handedness, signed nonuniform scale, the three inherit modes, and rotation order with pre/post rotations, pivots, and offsets. |
 | Reference, Payload, and USD overrides | Supported | Tests compose both encodings via the default prim in a translated Y-up meter stage and author a USD visibility override. |
-| Read-only layer, metadata-only read, and reload | Supported | Integration checks layer permissions, USDA export, diagnostics, updated contents, and failed reload. |
+| Read-only layer, metadata-only read, and reload | Supported | Integration checks layer permissions, USDA and USDC export, diagnostics, updated contents, and failed reload. |
 | ArAsset I/O and concurrent reads | Supported | The CTest test resolver serves distinct memory-backed FBX URIs from multiple threads. |
 | Same-extension plugin coexistence | Untested | OpenUSD registry rules apply. See [registration and layer lifetime](../architecture/WORKSPACE.md#registration-and-layer-lifetime). |
 | Clean-install discovery | Supported | CTest installs to a fresh prefix and opens a stage through the installed registration. |
 | Malformed input handling | Partial | Tests include malformed input, a failed reload, invalid point, normal, and UV indices, out-of-range UVs, and a singular parent requiring scale compensation. Authoring fuzzing and sanitizer coverage are pending. |
-| Normals and UVs | Supported | Tests cover indexed face-corner normals, UV seams, direct per-point and constant UV sets, UV name collisions, and attribute ordering after handedness conversion. |
+| Normals and UVs | Supported | Tests cover indexed face-corner normals, UV seams, partially mapped UV sets, direct per-point and constant UV sets, UV name collisions, and attribute ordering after handedness conversion. |
 | Vertex colors | Unsupported | Scheduled for later work. |
 | Material bindings and subsets | Supported | The look fixture checks direct bindings, face partitions, per-model slots on a shared mesh, and targets under references and payloads. |
 | Preview Surface | Partial | Tests verify the universal output through the `preview` NodeGraph, with numeric Lambert, Phong, and PBR inputs. MaterialX, layered graphs, and renderer fidelity remain outside this coverage. |
@@ -28,5 +30,5 @@ The project-authored ASCII FBX 7.4 fixture `animation.fbx` has two takes and use
 | Skinning, blend shapes, and other animated properties | Unsupported | Scheduled for character and later animation work. |
 | Cameras, lights, native instances, and user properties | Unsupported | Scheduled for later scene work. |
 | DCC exporter compatibility | Untested | Blender, Maya, 3ds Max, MotionBuilder, Unity, Unreal Engine, and Mixamo need separate evidence. |
-| Interactive viewing and rendering | Untested | The local headless runtime failed to start its renderer for both FBX and native USDA. |
+| Interactive viewing and rendering | Partial | `usdview` rendered the Bistro scenes with Storm/Metal on macOS arm64. The tested runtime rendered the geometry with fallback values for DDS textures. |
 | Windows x86_64 and Linux x86_64 | Supported | The workspace tests and the extracted bundle's binary fixture check pass on Windows Server 2022 and Ubuntu 24.04 with [the pinned OpenStrata runtimes](../../openstrata.ci.yaml). |

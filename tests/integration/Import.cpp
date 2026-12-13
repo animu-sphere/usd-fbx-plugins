@@ -210,6 +210,25 @@ void CheckInvalidScene(const fs::path& scratch, const std::string& fixture, cons
     Check(!layer && diagnosed, diagnostic.c_str());
 }
 
+void CheckUnmappedUVs(const fs::path& scratch, std::string fixture)
+{
+    const std::string originalIndices = "0,1,2,3,4,0,5";
+    const auto marker = fixture.find(originalIndices);
+    Check(marker != std::string::npos, "unmapped UV fixture marker");
+    fixture.replace(marker, originalIndices.size(), "0,1,2,3,4,0,-1");
+    const auto path = scratch / "unmapped-uv.fbx";
+    WriteFile(path, fixture);
+    const auto stage = UsdStage::Open(path.string());
+    Check(static_cast<bool>(stage), "unmapped UV corners preserve the mesh");
+    const auto mesh = UsdGeomMesh::Get(stage, SdfPath("/Root/Surface/Geometry/Mesh"));
+    CheckUVSet(mesh, "st", "Main UV",
+        {{0, 0}, {1, 0}, {1, 1}, {0, 1}, {0.25f, 0.25f}, {0.75f, 0.75f}, {0, 0}},
+        {0, 3, 2, 1, 4, 6, 0});
+    const auto uv = UsdGeomPrimvarsAPI(mesh).GetPrimvar(TfToken("st"));
+    Check(uv.GetUnauthoredValuesIndex() == 6, "unmapped UV corner uses its own unauthored value");
+    fs::remove(path);
+}
+
 void CheckComposition(const std::string& fixture)
 {
     const auto stage = UsdStage::CreateInMemory();
@@ -672,10 +691,12 @@ int main(int argc, char** argv)
         std::string usda;
         Check(
             stage->GetRootLayer()->ExportToString(&usda) && usda.starts_with("#usda"), "USDA serialization");
-        const auto exported = scratch / "triangle-export.usda";
-        Check(stage->GetRootLayer()->Export(exported.string()), "USDA export");
-        CheckTriangle(UsdStage::Open(exported.string()));
-        fs::remove(exported);
+        for (const auto* basename : {"triangle-export.usda", "triangle-export.usdc"}) {
+            const auto exported = scratch / basename;
+            Check(stage->GetRootLayer()->Export(exported.string()), basename);
+            CheckTriangle(UsdStage::Open(exported.string()));
+            fs::remove(exported);
+        }
 
         const auto metadata = SdfLayer::OpenAsAnonymous(fixture.string(), true);
         Check(metadata && metadata->GetDefaultPrim() == TfToken("Root") && metadata->GetRootPrims().empty(),
@@ -688,6 +709,7 @@ int main(int argc, char** argv)
         CheckStaticFixture(staticScene.string());
         CheckStaticFixture((fixtures / "static-scene-binary.fbx").string());
         const auto contents = ReadFile(staticScene);
+        CheckUnmappedUVs(scratch, contents);
         CheckInvalidScene(scratch, contents, "0,1,2,-4,1,0,-5", "0,1,7,-4,1,0,-5", "Could not read FBX");
         CheckInvalidScene(scratch, contents, "0,1,2,3,4,4,4", "0,1,2,3,7,4,4", "invalid normal index");
         CheckInvalidScene(scratch, contents, "0,1,2,3,4,0,5", "0,1,2,3,4,0,7", "invalid UV index");

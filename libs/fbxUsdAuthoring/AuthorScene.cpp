@@ -34,8 +34,8 @@ const TfToken RootName("Root");
 const TfToken TransformName("xformOp:transform");
 
 struct MeshBudget {
-    std::size_t points = 2'000'000;
-    std::size_t corners = 8'000'000;
+    std::size_t points = 3'000'000;
+    std::size_t corners = 12'000'000;
     std::size_t attributeBytes = 256 * 1024 * 1024;
     std::size_t uvSets = 100'000;
 };
@@ -190,16 +190,19 @@ bool AuthorUVSet(const SdfPrimSpecHandle& prim, const std::string& name, const s
         error = "invalid UV index count at " + path.GetString();
         return false;
     }
+    const bool hasUnmappedCorners =
+        std::find(source.indices.begin(), source.indices.end(), UFBX_NO_INDEX) != source.indices.end();
+    const auto valueCount = source.values.count + hasUnmappedCorners;
     const auto indexBytes = cornerCount * sizeof(int);
     if (indexBytes > budget.attributeBytes
-        || source.values.count > (budget.attributeBytes - indexBytes) / sizeof(GfVec2f)) {
+        || valueCount > (budget.attributeBytes - indexBytes) / sizeof(GfVec2f)) {
         error = "mesh attribute authoring budget exceeded at " + path.GetString();
         return false;
     }
-    budget.attributeBytes -= indexBytes + source.values.count * sizeof(GfVec2f);
+    budget.attributeBytes -= indexBytes + valueCount * sizeof(GfVec2f);
 
     VtVec2fArray values;
-    values.reserve(source.values.count);
+    values.reserve(valueCount);
     for (const auto& value : source.values) {
         if (!FitsFloat(value)) {
             error = "UV outside the finite USD texCoord2f range at " + path.GetString();
@@ -207,14 +210,21 @@ bool AuthorUVSet(const SdfPrimSpecHandle& prim, const std::string& name, const s
         }
         values.emplace_back(value.x, value.y);
     }
+    const auto unauthoredIndex = static_cast<int>(values.size());
+    if (hasUnmappedCorners) {
+        values.emplace_back(0.0f, 0.0f);
+    }
     VtIntArray indices;
     indices.reserve(cornerCount);
     for (const auto index : source.indices) {
-        if (index >= values.size()) {
+        if (index == UFBX_NO_INDEX) {
+            indices.push_back(unauthoredIndex);
+        } else if (index < source.values.count) {
+            indices.push_back(static_cast<int>(index));
+        } else {
             error = "invalid UV index at " + path.GetString();
             return false;
         }
-        indices.push_back(static_cast<int>(index));
     }
 
     const auto attr =
@@ -226,6 +236,9 @@ bool AuthorUVSet(const SdfPrimSpecHandle& prim, const std::string& name, const s
         return false;
     }
     attr->GetLayer()->SetField(path, UsdGeomTokens->interpolation, UsdGeomTokens->faceVarying);
+    if (hasUnmappedCorners) {
+        attr->GetLayer()->SetField(path, UsdGeomTokens->unauthoredValuesIndex, unauthoredIndex);
+    }
     attr->SetCustomData("fbxSourceName", VtValue(sourceName));
     return true;
 }

@@ -6,5 +6,9 @@ target_link_libraries(fbxUsdAuthoring PUBLIC fbxOpenUSD PRIVATE fbxCore)
 target_compile_features(fbxUsdAuthoring PUBLIC cxx_std_20)
 set_target_properties(fbxUsdAuthoring PROPERTIES
     POSITION_INDEPENDENT_CODE ON
-    CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON)
+if(APPLE)
+    set_target_properties(fbxUsdAuthoring PROPERTIES CXX_VISIBILITY_PRESET default)
+else()
+    set_target_properties(fbxUsdAuthoring PROPERTIES CXX_VISIBILITY_PRESET hidden)
+endif()

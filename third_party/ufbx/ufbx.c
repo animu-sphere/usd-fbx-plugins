@@ -12793,6 +12793,15 @@ ufbxi_nodiscard ufbxi_noinline static int ufbxi_read_vertex_element(ufbxi_contex
 		size_t num_indices = indices->size;
 		uint32_t *index_data = (uint32_t*)indices->data;
 
+		// In strict UV reads, distinguish explicitly unmapped corners (-1)
+		// from malformed indices before NO_INDEX normalization merges them.
+		if (uc->opts.strict && index_name == ufbxi_UVIndex && uc->opts.index_error_handling == UFBX_INDEX_ERROR_HANDLING_NO_INDEX) {
+			for (size_t i = 0; i < num_indices; i++) {
+				uint32_t index = index_data[i];
+				ufbxi_check_msg(index < num_elems || index == UFBX_NO_INDEX, "invalid UV index");
+			}
+		}
+
 		if (mapping == ufbxi_ByPolygonVertex) {
 
 			// Indexed by polygon vertex: We can use the provided indices directly.

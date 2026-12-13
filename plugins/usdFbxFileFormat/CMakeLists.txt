@@ -14,10 +14,17 @@ target_include_directories(usdFbxFileFormat PRIVATE "${FBX_WORKSPACE_ROOT}/third
 target_compile_definitions(usdFbxFileFormat PRIVATE FBX_PLUGIN_VERSION="${PROJECT_VERSION}")
 target_link_libraries(usdFbxFileFormat PRIVATE fbxUsdAuthoring fbxCore)
 set_target_properties(usdFbxFileFormat PROPERTIES
-    CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON
     LIBRARY_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/lib>"
     RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/lib>")
+if(APPLE)
+    # Compile USD-facing code with default type visibility so the runtime can
+    # match the RTTI of VtValue contents during USDC export.
+    set_target_properties(usdFbxFileFormat PROPERTIES CXX_VISIBILITY_PRESET default)
+    target_link_options(usdFbxFileFormat PRIVATE "LINKER:-no_exported_symbols")
+else()
+    set_target_properties(usdFbxFileFormat PROPERTIES CXX_VISIBILITY_PRESET hidden)
+endif()
 
 set(resource_dir "plugin/resources/usdFbxFileFormat")
 set(FBX_LIBRARY_NAME "${CMAKE_SHARED_LIBRARY_PREFIX}usdFbxFileFormat${CMAKE_SHARED_LIBRARY_SUFFIX}")
