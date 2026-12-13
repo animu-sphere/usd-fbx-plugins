@@ -8,7 +8,8 @@ PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace fbx {
 
-Scene ReadAssetScene(const ArResolvedPath& path, SceneContent content, std::string& error, bool loadAnimation)
+Scene ReadAssetScene(
+    const ArResolvedPath& path, SceneContent content, std::string& error, const SceneLoadOptions& load)
 {
     const auto asset = ArGetResolver().OpenAsset(path);
     if (!asset) {
@@ -25,7 +26,7 @@ Scene ReadAssetScene(const ArResolvedPath& path, SceneContent content, std::stri
         error = "could not read the ArAsset buffer";
         return {};
     }
-    return LoadScene(std::span<const char>(bytes.get(), size), content, error, loadAnimation);
+    return LoadScene(std::span<const char>(bytes.get(), size), content, error, load);
 }
 
 } // namespace fbx

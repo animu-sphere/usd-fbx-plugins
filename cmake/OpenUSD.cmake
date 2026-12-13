@@ -19,7 +19,7 @@ if(TARGET usd_m)
 elseif(TARGET usd_ms)
     target_link_libraries(fbxOpenUSD INTERFACE usd_ms)
 else()
-    target_link_libraries(fbxOpenUSD INTERFACE ar gf plug sdf tf usd usdGeom usdShade vt)
+    target_link_libraries(fbxOpenUSD INTERFACE ar gf plug sdf tf usd usdGeom usdShade usdSkel vt)
 endif()
 
 if(TARGET hio)

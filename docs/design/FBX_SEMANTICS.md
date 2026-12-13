@@ -26,7 +26,17 @@ The authored transform default values come from the static FBX pose. At numeric 
 
 References and payloads use USD's normal time-code conversion and any arc offset or scale. Set the host stage's playback range to include the composed motion. The imported layer authors timing metadata for direct opens, and metadata-only reads report the default take's timing without authoring prims.
 
-Per read, animation is limited to 10,000 sample times, 50 million estimated evaluations of elements and connections, and one million authored matrix samples. ufbx evaluation uses separate 256 MiB temporary and result allocation limits. Invalid timing, exceeded limits, and transforms that cannot be represented in USD fail the read. Use a lower `sampleRate` or `animation=false` when sampling exceeds the evaluation budget. The importer covers node and mesh geometry transforms. Skinning, blend shapes, visibility, and material or camera property animation are outside its current coverage.
+Per read, animation is limited to 10,000 sample times, 50 million estimated evaluations of elements and connections, and one million authored Xform matrices and joint poses combined. ufbx evaluation uses separate 256 MiB temporary and result allocation limits. Invalid timing, exceeded limits, and transforms that cannot be represented in USD fail the read. Use a lower `sampleRate` or `animation=false` when sampling exceeds the evaluation budget. Animation covers nodes, mesh geometry transforms, and skinning joints.
+
+## Characters
+
+Skinning is enabled by default. Pass `skinning=false` as an Sdf file format argument to open the mesh without deformation and retain the existing node and geometry transforms. A successfully bound mesh upgrades `/Root` to a `SkelRoot`. Each skinned mesh binds to a `Skeleton` in the generated `Skeletons` scope. Joint paths follow the FBX model hierarchy below `/Root`, including unweighted ancestors of skin clusters. Bones without a skin binding remain ordinary Xforms.
+
+`bindTransforms` come from the clusters. For unweighted ancestors, the importer uses the FBX bind pose where available and the evaluated static transform otherwise. It expresses the mesh and joint bind transforms in the same space below `/Root`, so axis and unit conversion and composition apply once. `restTransforms` retain the evaluated static joint-local matrices. The geometry bind transform incorporates the FBX geometric transform. Per-control-point weights are normalized and padded with zeros to a fixed element size. Control points with no positive weights bind to a generated geometry joint, which follows the mesh and its geometric transform.
+
+The selected take drives both ordinary Xforms and UsdSkel joints. Varying skeletons sample translation, quaternion rotation, and half-precision scale at the same times as the Xforms. OpenUSD uses the matrix rest pose at default time and evaluates the TRS samples at numeric time codes. Between samples, OpenUSD interpolates the TRS values. Animated poses with transforms that fail the TRS round-trip, such as shear, fail with a diagnostic. Use `animation=false` to read the matrix rest pose.
+
+The importer supports one linear or rigid deformer per mesh with normalized cluster links. Dual-quaternion and blended skinning, other explicit link modes, and multiple deformers each produce a warning and leave the mesh undeformed. Invalid weights, singular bind transforms, and clusters that disagree on a common bind fail the read. The per-read skinning limits are 100,000 joints, 16 million influence slots including zero padding, and 10 million joint sample evaluations. Blend shapes, geometry caches, visibility, and material or camera property animation are outside current coverage.
 
 ## Meshes and bounds on work
 

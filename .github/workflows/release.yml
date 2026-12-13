@@ -154,6 +154,8 @@ jobs:
             usdchecker "$GITHUB_WORKSPACE/tests/fixtures/look.fbx"
           ost plugin run "$BUNDLE" "${target[@]}" --no-inject --plugin-path release-unpacked -- \
             usdchecker "$GITHUB_WORKSPACE/tests/fixtures/animation.fbx"
+          ost plugin run "$BUNDLE" "${target[@]}" --no-inject --plugin-path release-unpacked -- \
+            usdchecker "$GITHUB_WORKSPACE/tests/fixtures/skinning.fbx"
       - name: Upload the tested package
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:

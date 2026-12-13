@@ -12,7 +12,8 @@ void SceneDeleter::operator()(ufbx_scene* scene) const
     ufbx_free_scene(scene);
 }
 
-Scene LoadScene(std::span<const char> bytes, SceneContent content, std::string& error, bool loadAnimation)
+Scene LoadScene(
+    std::span<const char> bytes, SceneContent content, std::string& error, const SceneLoadOptions& load)
 {
     ufbx_load_opts options{};
     options.temp_allocator.memory_limit = 256 * 1024 * 1024;
@@ -20,8 +21,10 @@ Scene LoadScene(std::span<const char> bytes, SceneContent content, std::string& 
     options.node_depth_limit = 128;
     options.ignore_geometry = content != SceneContent::Full;
     options.ignore_embedded = content == SceneContent::Metadata;
-    options.ignore_animation = !loadAnimation;
-    options.skip_skin_vertices = true;
+    options.ignore_animation = !load.animation;
+    options.skip_skin_vertices = content != SceneContent::Full || !load.skinning;
+    // Cluster link modes are available only through the FBX DOM.
+    options.retain_dom = !options.skip_skin_vertices;
     options.skip_mesh_parts = true;
     options.strict = true;
     options.index_error_handling = UFBX_INDEX_ERROR_HANDLING_NO_INDEX;

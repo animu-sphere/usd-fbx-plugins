@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "Animation.h"
 #include "AuthorScene.h"
 #include "ReadAssetScene.h"
 
@@ -28,26 +27,29 @@ public:
 
     bool Read(SdfLayer* layer, const std::string& resolvedPath, bool metadataOnly) const override
     {
-        fbx::AnimationOptions options;
+        fbx::ImportOptions options;
         for (const auto& [key, value] : layer->GetFileFormatArguments()) {
             if (key == "target" && value == GetTarget().GetString()) {
                 continue;
             }
             if (key == "animation" && (value == "true" || value == "false")) {
-                options.enabled = value == "true";
+                options.animation.enabled = value == "true";
             } else if (key == "animationStack" && !value.empty()) {
-                options.stack = value;
+                options.animation.stack = value;
             } else if (key == "sampleRate" && value == "source") {
-                options.sampleRate = 0.0;
+                options.animation.sampleRate = 0.0;
             } else if (key == "sampleRate") {
                 std::istringstream rate(value);
                 rate.imbue(std::locale::classic());
-                if (!(rate >> std::noskipws >> options.sampleRate) || !rate.eof()
-                    || !std::isfinite(options.sampleRate) || options.sampleRate <= 0.0) {
+                auto& sampleRate = options.animation.sampleRate;
+                if (!(rate >> std::noskipws >> sampleRate) || !rate.eof() || !std::isfinite(sampleRate)
+                    || sampleRate <= 0.0) {
                     TF_RUNTIME_ERROR(
                         "FBX '%s' requires a positive sampleRate or 'source'", resolvedPath.c_str());
                     return false;
                 }
+            } else if (key == "skinning" && (value == "true" || value == "false")) {
+                options.skinning = value == "true";
             } else {
                 TF_RUNTIME_ERROR("FBX '%s' has an unknown or invalid file format argument '%s'",
                     resolvedPath.c_str(), key.c_str());
@@ -57,7 +59,8 @@ public:
 
         std::string error;
         const auto content = metadataOnly ? fbx::SceneContent::Metadata : fbx::SceneContent::Full;
-        const auto scene = fbx::ReadAssetScene(ArResolvedPath(resolvedPath), content, error, options.enabled);
+        const auto scene = fbx::ReadAssetScene(
+            ArResolvedPath(resolvedPath), content, error, {options.animation.enabled, options.skinning});
         const auto converted =
             scene ? fbx::AuthorScene(*scene, options, resolvedPath, metadataOnly, error) : nullptr;
         if (!converted) {
