@@ -222,8 +222,7 @@ void CheckUnmappedUVs(const fs::path& scratch, std::string fixture)
     Check(static_cast<bool>(stage), "unmapped UV corners preserve the mesh");
     const auto mesh = UsdGeomMesh::Get(stage, SdfPath("/Root/Surface/Geometry/Mesh"));
     CheckUVSet(mesh, "st", "Main UV",
-        {{0, 0}, {1, 0}, {1, 1}, {0, 1}, {0.25f, 0.25f}, {0.75f, 0.75f}, {0, 0}},
-        {0, 3, 2, 1, 4, 6, 0});
+        {{0, 0}, {1, 0}, {1, 1}, {0, 1}, {0.25f, 0.25f}, {0.75f, 0.75f}, {0, 0}}, {0, 3, 2, 1, 4, 6, 0});
     const auto uv = UsdGeomPrimvarsAPI(mesh).GetPrimvar(TfToken("st"));
     Check(uv.GetUnauthoredValuesIndex() == 6, "unmapped UV corner uses its own unauthored value");
     fs::remove(path);
