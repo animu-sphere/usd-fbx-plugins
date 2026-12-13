@@ -2,6 +2,7 @@
 #include "AuthorScene.h"
 
 #include "Animation.h"
+#include "AuthorBlendShapes.h"
 #include "AuthorMaterials.h"
 #include "AuthorSkin.h"
 #include "LayerAttribute.h"
@@ -109,8 +110,9 @@ struct NodeSamples {
 
 struct SceneBindings {
     std::vector<MeshMaterialBinding> materials;
-    std::vector<MeshSkinBinding> skins;
+    std::vector<MeshDeformBinding> deformations;
     std::vector<SdfPath> nodePaths;
+    bool blendShapes = false;
 };
 
 std::string MakeUniqueName(const std::string& stem, std::unordered_set<std::string>& usedNames,
@@ -353,8 +355,9 @@ bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
     if (node.materials.count) {
         uvNames = &bindings.materials.emplace_back(usdMesh, &node, std::vector<std::string>{}).uvNames;
     }
-    if (!bindings.nodePaths.empty() && mesh.skin_deformers.count) {
-        bindings.skins.push_back({usdMesh, &node});
+    if ((!bindings.nodePaths.empty() && mesh.skin_deformers.count)
+        || (bindings.blendShapes && mesh.blend_deformers.count)) {
+        bindings.deformations.push_back({usdMesh, &node, {}});
     }
     return AuthorNormals(usdMesh, mesh, budget, error) && AuthorUVSets(usdMesh, mesh, budget, uvNames, error);
 }
@@ -434,7 +437,7 @@ bool AuthorTransformSample(const SdfLayerRefPtr& layer, TransformSamples& sample
 
 bool AuthorAnimation(const SdfLayerRefPtr& layer, const ufbx_scene& scene, const Animation& animation,
     const std::vector<double>& seconds, std::vector<NodeSamples>& samples,
-    std::vector<SkeletonTrack>& skeletons, std::string& error)
+    std::vector<SkeletonTrack>& skeletons, std::vector<BlendShapeTrack>& blendShapes, std::string& error)
 {
     std::vector<double> timeCodes;
     timeCodes.reserve(seconds.size());
@@ -456,6 +459,11 @@ bool AuthorAnimation(const SdfLayerRefPtr& layer, const ufbx_scene& scene, const
         }
         for (auto& skeleton : skeletons) {
             if (!AuthorSkeletonSample(*evaluated, skeleton, timeCodes, i, budget, error)) {
+                return false;
+            }
+        }
+        for (auto& blendShape : blendShapes) {
+            if (!AuthorBlendShapeSample(layer, *evaluated, blendShape, timeCodes, i, budget, error)) {
                 return false;
             }
         }
@@ -494,8 +502,8 @@ bool AuthorAnimation(const SdfLayerRefPtr& layer, const ufbx_scene& scene, const
 void WarnAboutOmissions(const ufbx_scene& scene, const std::string& source)
 {
     std::vector<std::string> omitted;
-    if (scene.blend_deformers.count || scene.cache_deformers.count) {
-        omitted.emplace_back("blend shapes or geometry caches");
+    if (scene.cache_deformers.count) {
+        omitted.emplace_back("geometry caches");
     }
     if (scene.cameras.count || scene.lights.count) {
         omitted.emplace_back("camera or light attributes");
@@ -543,10 +551,12 @@ SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const ImportOptions& options
         }
         MeshBudget budget;
         SceneBindings bindings;
+        bindings.blendShapes = options.blendShapes;
         if (options.skinning && scene.skin_deformers.count) {
             bindings.nodePaths.resize(scene.nodes.count);
         }
         std::vector<SkeletonTrack> skeletons;
+        std::vector<BlendShapeTrack> blendShapes;
         std::vector<double> seconds;
         if (animation.stack && !GetSampleTimes(scene, animation, seconds, error)) {
             return {};
@@ -559,10 +569,14 @@ SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const ImportOptions& options
         }
         if (!AuthorNode(root, *scene.root_node, budget, bindings, samples, error)
             || !AuthorMaterials(root, bindings.materials, source, error)
-            || !AuthorSkins(
-                root, scene, bindings.skins, bindings.nodePaths, source, seconds.size(), skeletons, error)
+            || (!bindings.nodePaths.empty()
+                && !AuthorSkins(root, scene, bindings.deformations, bindings.nodePaths, source,
+                    seconds.size(), skeletons, error))
+            || (options.blendShapes
+                && !AuthorBlendShapes(root, bindings.deformations, seconds.size(), blendShapes, error))
             || (animation.stack
-                && !AuthorAnimation(layer, scene, animation, seconds, samples, skeletons, error))) {
+                && !AuthorAnimation(
+                    layer, scene, animation, seconds, samples, skeletons, blendShapes, error))) {
             return {};
         }
     }

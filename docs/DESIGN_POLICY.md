@@ -124,7 +124,7 @@ Define portable USD distribution separately. Embedded texture references may req
 
 ## 11. Format arguments
 
-The importer implements the three animation arguments and `skinning`. The remaining entries describe proposals for later milestones. [Animation options and timing](design/FBX_SEMANTICS.md#animation) · [Character options](design/FBX_SEMANTICS.md#characters)
+The importer implements the three animation arguments, `skinning`, and `blendShapes`. The remaining entries describe proposals for later milestones. [Animation options and timing](design/FBX_SEMANTICS.md#animation) · [Character options](design/FBX_SEMANTICS.md#characters) · [Blend shape options](design/FBX_SEMANTICS.md#blend-shapes)
 
 | Argument | Proposed default | Purpose |
 |---|---|---|
@@ -134,7 +134,7 @@ The importer implements the three animation arguments and `skinning`. The remain
 | `materials` | `true` | Load materials. |
 | `materialMode` | `preview` | Select a shader network. |
 | `skinning` | `true` | Author UsdSkel skinning. |
-| `blendShapes` | `true` | Load blend shapes. |
+| `blendShapes` | `true` | Author UsdSkel blend shapes. |
 | `cameras` and `lights` | `true` | Load scene elements. |
 | `triangulate` | `false` | Triangulate meshes. |
 | `upAxis` and `metersPerUnit` | `source` | Select axis and unit policy, pending verification. |

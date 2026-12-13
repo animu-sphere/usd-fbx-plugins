@@ -1,6 +1,6 @@
 # OpenUSD FBX Plugins
 
-Open FBX as a read-only OpenUSD layer using ufbx. The importer maps node transforms, polygon meshes, normals, UV sets, Preview Surface materials, and animated linear skinning to standard USD schemas. Geometry binds to shared materials under `/Root/Materials`, with texture graphs under each material's `preview` NodeGraph. It supports editing through USD references, payloads, and overrides. [Materials and textures](docs/design/MATERIALS.md)
+Open FBX as a read-only OpenUSD layer using ufbx. The importer maps node transforms, polygon meshes, normals, UV sets, Preview Surface materials, animated linear skinning, and animated blend shapes to standard USD schemas. Geometry binds to shared materials under `/Root/Materials`, with texture graphs under each material's `preview` NodeGraph. It supports editing through USD references, payloads, and overrides. [Materials and textures](docs/design/MATERIALS.md)
 
 ## Build and install
 
@@ -38,7 +38,7 @@ stage = Usd.Stage.Open(asset)
 print(stage.GetStartTimeCode(), stage.GetEndTimeCode())  # -3.75 0.0
 ```
 
-Skinned characters use UsdSkel. Use `skinning=false` to open the mesh with its ordinary node transforms, or `animation=false` to inspect the static pose with skinning applied. [Character mapping and limits](docs/design/FBX_SEMANTICS.md#characters)
+Skinned characters and facial blend shapes use UsdSkel. Use `skinning=false` to disable joint deformation, `blendShapes=false` to disable morph targets, or `animation=false` to inspect the static pose with the enabled deformers applied. [Character mapping and limits](docs/design/FBX_SEMANTICS.md#characters) · [Blend shape mapping and limits](docs/design/FBX_SEMANTICS.md#blend-shapes)
 
 With an OpenStrata CY2026 `usd` runtime for OpenUSD 26.08 installed, use `ost build` and `ost test` at the workspace root, or `ost plugin build plugins/usdFbxFileFormat` for a staged plugin bundle.
 

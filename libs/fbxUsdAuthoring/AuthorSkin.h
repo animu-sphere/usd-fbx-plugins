@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "SkelBinding.h"
+
 #include <pxr/base/gf/matrix4d.h>
 #include <pxr/base/vt/array.h>
 #include <pxr/base/vt/types.h>
@@ -14,11 +16,6 @@ struct ufbx_scene;
 
 namespace fbx {
 
-struct MeshSkinBinding {
-    PXR_NS::SdfPrimSpecHandle mesh;
-    const ufbx_node* node;
-};
-
 struct SkeletonTrack {
     PXR_NS::SdfPrimSpecHandle skeleton;
     PXR_NS::VtTokenArray joints;
@@ -31,7 +28,7 @@ struct SkeletonTrack {
 };
 
 bool AuthorSkins(const PXR_NS::SdfPrimSpecHandle& root, const ufbx_scene& scene,
-    const std::vector<MeshSkinBinding>& bindings, const std::vector<PXR_NS::SdfPath>& nodePaths,
+    std::vector<MeshDeformBinding>& bindings, const std::vector<PXR_NS::SdfPath>& nodePaths,
     const std::string& source, std::size_t sampleCount, std::vector<SkeletonTrack>& tracks,
     std::string& error);
 bool AuthorSkeletonSample(const ufbx_scene& evaluated, SkeletonTrack& track,

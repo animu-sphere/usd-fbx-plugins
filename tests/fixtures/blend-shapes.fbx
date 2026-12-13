@@ -1,0 +1,203 @@
+; FBX 7.4.0 project file
+; SPDX-License-Identifier: Apache-2.0
+FBXHeaderExtension: {
+    FBXHeaderVersion: 1003
+    FBXVersion: 7400
+}
+GlobalSettings: {
+    Version: 1000
+    Properties70: {
+        P: "UpAxis", "int", "Integer", "", 1
+        P: "UpAxisSign", "int", "Integer", "", 1
+        P: "FrontAxis", "int", "Integer", "", 2
+        P: "FrontAxisSign", "int", "Integer", "", 1
+        P: "CoordAxis", "int", "Integer", "", 0
+        P: "CoordAxisSign", "int", "Integer", "", 1
+        P: "UnitScaleFactor", "double", "Number", "", 1
+        P: "TimeMode", "enum", "", "", 6
+    }
+}
+Objects: {
+    Geometry: 200, "Geometry::Face", "Mesh" {
+        GeometryVersion: 124
+        Vertices: *9 {
+            a: 0,0,0,100,0,0,0,100,0
+        }
+        PolygonVertexIndex: *3 {
+            a: 0,1,-3
+        }
+    }
+    Geometry: 201, "Geometry::Half Smile", "Shape" {
+        Version: 100
+        Indexes: *1 {
+            a: 1
+        }
+        Vertices: *3 {
+            a: 0,0,30
+        }
+        Normals: *3 {
+            a: 0.25,0,0
+        }
+    }
+    Geometry: 202, "Geometry::Wide Smile", "Shape" {
+        Version: 100
+        Indexes: *2 {
+            a: 2,0
+        }
+        Vertices: *6 {
+            a: 0,0,40,0,80,0
+        }
+    }
+    Geometry: 203, "Geometry::Cheek", "Shape" {
+        Version: 100
+        Indexes: *1 {
+            a: 2
+        }
+        Vertices: *3 {
+            a: 20,0,0
+        }
+    }
+    Model: 100, "Model::Face", "Mesh" {
+        Version: 232
+        Properties70: {
+            P: "Lcl Translation", "Lcl Translation", "", "A", 200,0,0
+            P: "GeometricTranslation", "Vector3D", "Vector", "A", 10,0,0
+        }
+    }
+    Model: 101, "Model::Jaw", "LimbNode" {
+        Version: 232
+        Properties70: {
+            P: "Lcl Translation", "Lcl Translation", "", "A", 200,0,0
+        }
+    }
+    Material: 210, "Material::Face", "" {
+        Version: 102
+        ShadingModel: "lambert"
+        Properties70: {
+            P: "DiffuseColor", "Color", "", "A", 0.25,0.5,0.75
+        }
+    }
+    Deformer: 250, "Deformer::Skin", "Skin" {
+        Version: 101
+        SkinningType: "Linear"
+    }
+    Deformer: 251, "SubDeformer::Jaw", "Cluster" {
+        Version: 100
+        Mode: "Normalize"
+        Indexes: *3 {
+            a: 0,1,2
+        }
+        Weights: *3 {
+            a: 1,1,1
+        }
+        Transform: *16 {
+            a: 1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1
+        }
+        TransformLink: *16 {
+            a: 1,0,0,0,0,1,0,0,0,0,1,0,200,0,0,1
+        }
+    }
+    Deformer: 260, "Deformer::Face", "BlendShape" {
+        Version: 100
+    }
+    Deformer: 261, "SubDeformer::Smile", "BlendShapeChannel" {
+        Version: 100
+        Properties70: {
+            P: "DeformPercent", "Number", "", "A", 20
+        }
+        FullWeights: *2 {
+            a: 40,80
+        }
+    }
+    Deformer: 262, "SubDeformer::Cheek", "BlendShapeChannel" {
+        Version: 100
+        DeformPercent: 25
+        FullWeights: *1 {
+            a: 100
+        }
+    }
+    Deformer: 263, "Deformer::FaceDetail", "BlendShape" {
+        Version: 100
+    }
+    AnimationStack: 300, "AnimStack::Smile", "" {
+        Properties70: {
+            P: "LocalStart", "KTime", "Time", "", 11546539500
+            P: "LocalStop", "KTime", "Time", "", 20783771100
+        }
+    }
+    AnimationLayer: 301, "AnimLayer::BaseLayer", "" {
+    }
+    AnimationCurveNode: 302, "AnimCurveNode::DeformPercent", "" {
+        Properties70: {
+            P: "d|DeformPercent", "Number", "", "A", 20
+        }
+    }
+    AnimationCurve: 303, "AnimCurve::", "" {
+        Default: 20
+        KeyVer: 4008
+        KeyTime: *2 {
+            a: 11546539500,20783771100
+        }
+        KeyValueFloat: *2 {
+            a: 20,80
+        }
+        KeyAttrFlags: *1 {
+            a: 4
+        }
+        KeyAttrDataFloat: *4 {
+            a: 0,0,0,0
+        }
+        KeyAttrRefCount: *1 {
+            a: 2
+        }
+    }
+    AnimationCurveNode: 304, "AnimCurveNode::R", "" {
+        Properties70: {
+            P: "d|X", "Number", "", "A", 0
+            P: "d|Y", "Number", "", "A", 0
+            P: "d|Z", "Number", "", "A", 0
+        }
+    }
+    AnimationCurve: 305, "AnimCurve::", "" {
+        Default: 0
+        KeyVer: 4008
+        KeyTime: *2 {
+            a: 11546539500,20783771100
+        }
+        KeyValueFloat: *2 {
+            a: 0,90
+        }
+        KeyAttrFlags: *1 {
+            a: 4
+        }
+        KeyAttrDataFloat: *4 {
+            a: 0,0,0,0
+        }
+        KeyAttrRefCount: *1 {
+            a: 2
+        }
+    }
+}
+Connections: {
+    C: "OO",200,100
+    C: "OO",100,0
+    C: "OO",101,0
+    C: "OO",210,100
+    C: "OO",250,200
+    C: "OO",251,250
+    C: "OO",101,251
+    C: "OO",260,200
+    C: "OO",261,260
+    C: "OO",263,200
+    C: "OO",262,263
+    C: "OO",201,261
+    C: "OO",202,261
+    C: "OO",203,262
+    C: "OO",301,300
+    C: "OO",302,301
+    C: "OP",302,261,"DeformPercent"
+    C: "OP",303,302,"d|DeformPercent"
+    C: "OO",304,301
+    C: "OP",304,101,"Lcl Rotation"
+    C: "OP",305,304,"d|Z"
+}
