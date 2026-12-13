@@ -1,29 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-cmake_minimum_required(VERSION 3.22)
 get_filename_component(FBX_WORKSPACE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${FBX_WORKSPACE_ROOT}/VERSION")
-file(STRINGS "${FBX_WORKSPACE_ROOT}/VERSION" FBX_VERSION LIMIT_COUNT 1)
-project(usdFbxFileFormat VERSION "${FBX_VERSION}" LANGUAGES C CXX)
-
-include("${FBX_WORKSPACE_ROOT}/cmake/OpenUSD.cmake")
-add_subdirectory("${FBX_WORKSPACE_ROOT}/libs/fbxCore" "${CMAKE_CURRENT_BINARY_DIR}/fbxCore")
-add_subdirectory("${FBX_WORKSPACE_ROOT}/libs/fbxUsdAuthoring" "${CMAKE_CURRENT_BINARY_DIR}/fbxUsdAuthoring")
+if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    cmake_minimum_required(VERSION 3.22)
+    include("${FBX_WORKSPACE_ROOT}/cmake/Version.cmake")
+    fbx_read_version("${FBX_WORKSPACE_ROOT}" FBX_VERSION)
+    project(usdFbxFileFormat VERSION "${FBX_VERSION}" LANGUAGES C CXX)
+    include("${FBX_WORKSPACE_ROOT}/cmake/Dependencies.cmake")
+endif()
 
 add_library(usdFbxFileFormat SHARED src/FbxFileFormat.cpp src/FbxPackageResolver.cpp src/ReadAssetScene.cpp)
-target_include_directories(usdFbxFileFormat PRIVATE "${FBX_WORKSPACE_ROOT}/third_party/ufbx")
-target_compile_definitions(usdFbxFileFormat PRIVATE FBX_PLUGIN_VERSION="${PROJECT_VERSION}")
-target_link_libraries(usdFbxFileFormat PRIVATE fbxUsdAuthoring fbxCore)
+target_compile_definitions(usdFbxFileFormat PRIVATE FBX_PLUGIN_VERSION="${FBX_VERSION}")
+target_link_libraries(usdFbxFileFormat PRIVATE Fbx::UsdAuthoring Fbx::Core Fbx::ufbx Fbx::OpenUSD)
+fbx_set_usd_visibility(usdFbxFileFormat)
 set_target_properties(usdFbxFileFormat PROPERTIES
-    VISIBILITY_INLINES_HIDDEN ON
     LIBRARY_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/lib>"
     RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}/lib>")
 if(APPLE)
-    # Compile USD-facing code with default type visibility so the runtime can
-    # match the RTTI of VtValue contents during USDC export.
-    set_target_properties(usdFbxFileFormat PROPERTIES CXX_VISIBILITY_PRESET default)
     target_link_options(usdFbxFileFormat PRIVATE "LINKER:-no_exported_symbols")
-else()
-    set_target_properties(usdFbxFileFormat PROPERTIES CXX_VISIBILITY_PRESET hidden)
 endif()
 
 set(resource_dir "plugin/resources/usdFbxFileFormat")
