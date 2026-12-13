@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "AuthorScene.h"
 
+#include "Animation.h"
 #include "AuthorMaterials.h"
 #include "LayerAttribute.h"
 #include "ufbx.h"
@@ -12,6 +13,7 @@
 #include <pxr/base/tf/stringUtils.h>
 #include <pxr/base/vt/types.h>
 #include <pxr/usd/sdf/attributeSpec.h>
+#include <pxr/usd/sdf/changeBlock.h>
 #include <pxr/usd/sdf/primSpec.h>
 #include <pxr/usd/sdf/schema.h>
 #include <pxr/usd/usdGeom/tokens.h>
@@ -36,6 +38,17 @@ struct MeshBudget {
     std::size_t corners = 8'000'000;
     std::size_t attributeBytes = 256 * 1024 * 1024;
     std::size_t uvSets = 100'000;
+};
+
+struct TransformSamples {
+    SdfPath path;
+    GfMatrix4d defaultValue;
+    bool hasSamples = false;
+};
+
+struct NodeSamples {
+    TransformSamples local;
+    TransformSamples geometry;
 };
 
 std::string MakeUniqueName(const std::string& stem, std::unordered_set<std::string>& usedNames,
@@ -97,15 +110,25 @@ bool GetLocalTransform(const ufbx_node& node, ufbx_matrix& local)
     return MatricesMatch(ufbx_matrix_mul(&parentWorld, &local), node.node_to_world);
 }
 
-bool SetTransform(const SdfPrimSpecHandle& prim, const ufbx_matrix& matrix)
+GfMatrix4d ToUsdMatrix(const ufbx_matrix& matrix)
+{
+    // ufbx uses column vectors, while Gf uses row vectors.
+    return GfMatrix4d(matrix.m00, matrix.m10, matrix.m20, 0.0, matrix.m01, matrix.m11, matrix.m21, 0.0,
+        matrix.m02, matrix.m12, matrix.m22, 0.0, matrix.m03, matrix.m13, matrix.m23, 1.0);
+}
+
+bool SetTransform(const SdfPrimSpecHandle& prim, const ufbx_matrix& matrix, TransformSamples* samples)
 {
     if (!prim || !IsFinite(matrix)) {
         return false;
     }
-    // ufbx uses column vectors, while Gf uses row vectors.
-    const GfMatrix4d usdMatrix(matrix.m00, matrix.m10, matrix.m20, 0.0, matrix.m01, matrix.m11, matrix.m21,
-        0.0, matrix.m02, matrix.m12, matrix.m22, 0.0, matrix.m03, matrix.m13, matrix.m23, 1.0);
-    return SetAttribute(prim, TransformName, SdfValueTypeNames->Matrix4d, VtValue(usdMatrix))
+    const auto usdMatrix = ToUsdMatrix(matrix);
+    const auto transform = SetAttribute(prim, TransformName, SdfValueTypeNames->Matrix4d, VtValue(usdMatrix));
+    if (transform && samples) {
+        samples->path = transform->GetPath();
+        samples->defaultValue = usdMatrix;
+    }
+    return transform
         && SetAttribute(prim, UsdGeomTokens->xformOpOrder, SdfValueTypeNames->TokenArray,
             VtValue(VtTokenArray({TransformName})), SdfVariabilityUniform);
 }
@@ -239,7 +262,7 @@ bool AuthorUVSets(const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh, MeshBudg
 }
 
 bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget& budget,
-    std::vector<MeshMaterialBinding>& bindings, std::string& error)
+    std::vector<MeshMaterialBinding>& bindings, TransformSamples* samples, std::string& error)
 {
     const auto& path = prim->GetPath();
     const auto& mesh = *node.mesh;
@@ -293,7 +316,7 @@ bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
     const auto geometry = SdfPrimSpec::New(prim, "Geometry", SdfSpecifierDef, "Xform");
     const SdfPrimSpecHandle usdMesh =
         geometry ? SdfPrimSpec::New(geometry, "Mesh", SdfSpecifierDef, "Mesh") : SdfPrimSpecHandle{};
-    if (!usdMesh || !SetTransform(geometry, node.geometry_to_node)
+    if (!usdMesh || !SetTransform(geometry, node.geometry_to_node, samples)
         || !SetAttribute(usdMesh, UsdGeomTokens->subdivisionScheme, SdfValueTypeNames->Token,
             VtValue(UsdGeomTokens->none), SdfVariabilityUniform)
         || !SetAttribute(usdMesh, UsdGeomTokens->points, SdfValueTypeNames->Point3fArray, VtValue(points))
@@ -312,11 +335,13 @@ bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
 }
 
 bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget& budget,
-    std::vector<MeshMaterialBinding>& bindings, std::string& error)
+    std::vector<MeshMaterialBinding>& bindings, std::vector<NodeSamples>& samples, std::string& error)
 {
     const auto& path = prim->GetPath();
+    auto* nodeSamples = samples.empty() ? nullptr : &samples[node.typed_id];
     ufbx_matrix local;
-    if (!GetLocalTransform(node, local) || !SetTransform(prim, local)) {
+    if (!GetLocalTransform(node, local)
+        || !SetTransform(prim, local, nodeSamples ? &nodeSamples->local : nullptr)) {
         error = "could not represent the evaluated FBX transform at " + path.GetString();
         return false;
     }
@@ -325,7 +350,8 @@ bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
         prim->SetInfo(SdfFieldKeys->DisplayName, VtValue(sourceName));
         prim->SetCustomData("fbxSourceName", VtValue(sourceName));
     }
-    if (node.mesh && !AuthorMesh(prim, node, budget, bindings, error)) {
+    if (node.mesh
+        && !AuthorMesh(prim, node, budget, bindings, nodeSamples ? &nodeSamples->geometry : nullptr, error)) {
         return false;
     }
 
@@ -347,8 +373,85 @@ bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
             error = "could not author node " + name + " below " + path.GetString();
             return false;
         }
-        if (!AuthorNode(childPrim, *child, budget, bindings, error)) {
+        if (!AuthorNode(childPrim, *child, budget, bindings, samples, error)) {
             return false;
+        }
+    }
+    return true;
+}
+
+bool AuthorTransformSample(const SdfLayerRefPtr& layer, TransformSamples& samples, const ufbx_matrix& matrix,
+    const std::vector<double>& timeCodes, std::size_t index, std::size_t& budget, std::string& error)
+{
+    const auto value = ToUsdMatrix(matrix);
+    if (!samples.hasSamples) {
+        if (value == samples.defaultValue) {
+            return true;
+        }
+        // A varying track needs its earlier samples too, even if they match the default.
+        if (timeCodes.size() > budget) {
+            error = "animation transform sample budget exceeded at " + samples.path.GetString();
+            return false;
+        }
+        budget -= timeCodes.size();
+        const VtValue initial(samples.defaultValue);
+        for (std::size_t i = 0; i < index; ++i) {
+            layer->SetTimeSample(samples.path, timeCodes[i], initial);
+        }
+        samples.hasSamples = true;
+    }
+    layer->SetTimeSample(samples.path, timeCodes[index], VtValue(value));
+    return true;
+}
+
+bool AuthorAnimation(const SdfLayerRefPtr& layer, const ufbx_scene& scene, const Animation& animation,
+    const std::vector<double>& seconds, std::vector<NodeSamples>& samples, std::string& error)
+{
+    std::vector<double> timeCodes;
+    timeCodes.reserve(seconds.size());
+    for (const auto time : seconds) {
+        const double code = time * animation.framesPerSecond;
+        if (!timeCodes.empty() && code <= timeCodes.back()) {
+            error = "animation sample times exceed USD time-code precision";
+            return false;
+        }
+        timeCodes.push_back(code);
+    }
+
+    const SdfChangeBlock changeBlock;
+    std::size_t budget = 1'000'000;
+    for (std::size_t i = 0; i < seconds.size(); ++i) {
+        const auto evaluated = EvaluateAnimation(scene, animation, seconds[i], error);
+        if (!evaluated) {
+            return false;
+        }
+        for (const auto* node : evaluated->nodes) {
+            auto& paths = samples[node->typed_id];
+            if (paths.local.path.IsEmpty()) {
+                continue;
+            }
+            ufbx_matrix local;
+            if (!GetLocalTransform(*node, local)) {
+                error = "could not represent the evaluated FBX transform at "
+                    + paths.local.path.GetPrimPath().GetString() + " at time code "
+                    + std::to_string(timeCodes[i]);
+                return false;
+            }
+            if (!AuthorTransformSample(layer, paths.local, local, timeCodes, i, budget, error)) {
+                return false;
+            }
+            if (!paths.geometry.path.IsEmpty()) {
+                if (!IsFinite(node->geometry_to_node)) {
+                    error = "non-finite FBX geometry transform at "
+                        + paths.geometry.path.GetPrimPath().GetString() + " at time code "
+                        + std::to_string(timeCodes[i]);
+                    return false;
+                }
+                if (!AuthorTransformSample(
+                        layer, paths.geometry, node->geometry_to_node, timeCodes, i, budget, error)) {
+                    return false;
+                }
+            }
         }
     }
     return true;
@@ -357,9 +460,6 @@ bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
 void WarnAboutOmissions(const ufbx_scene& scene, const std::string& source)
 {
     std::vector<std::string> omitted;
-    if (scene.anim_stacks.count) {
-        omitted.emplace_back("animation stacks");
-    }
     if (scene.bones.count || scene.skin_deformers.count || scene.blend_deformers.count
         || scene.cache_deformers.count) {
         omitted.emplace_back("skeletons or deformers");
@@ -378,10 +478,14 @@ void WarnAboutOmissions(const ufbx_scene& scene, const std::string& source)
 
 } // namespace
 
-SdfLayerRefPtr AuthorScene(
-    const ufbx_scene& scene, const std::string& source, bool metadataOnly, std::string& error)
+SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const AnimationOptions& options,
+    const std::string& source, bool metadataOnly, std::string& error)
 {
     const TfErrorMark mark;
+    Animation animation;
+    if (!SelectAnimation(scene, options, animation, error)) {
+        return {};
+    }
     // OpenUSD can invoke Read inside an SdfChangeBlock during Reload.
     // Sdf specs can be authored without a stage consuming change notices.
     const auto layer = SdfLayer::CreateAnonymous("fbx-import.usda");
@@ -393,6 +497,12 @@ SdfLayerRefPtr AuthorScene(
     layer->SetField(rootPath, UsdGeomTokens->upAxis, UsdGeomTokens->y);
     layer->SetField(rootPath, UsdGeomTokens->metersPerUnit, 1.0);
     layer->SetDefaultPrim(RootName);
+    if (animation.stack) {
+        layer->SetFramesPerSecond(animation.framesPerSecond);
+        layer->SetTimeCodesPerSecond(animation.framesPerSecond);
+        layer->SetStartTimeCode(animation.start * animation.framesPerSecond);
+        layer->SetEndTimeCode(animation.stop * animation.framesPerSecond);
+    }
     if (!metadataOnly) {
         if (scene.nodes.count > 100'000) {
             error = "scene exceeds the 100,000 node authoring budget";
@@ -400,12 +510,18 @@ SdfLayerRefPtr AuthorScene(
         }
         MeshBudget budget;
         std::vector<MeshMaterialBinding> bindings;
+        std::vector<double> seconds;
+        if (animation.stack && !GetSampleTimes(scene, animation, seconds, error)) {
+            return {};
+        }
+        std::vector<NodeSamples> samples(seconds.empty() ? 0 : scene.nodes.count);
         const auto root = SdfPrimSpec::New(layer, RootName.GetString(), SdfSpecifierDef, "Xform");
         if (!root) {
             error = "could not author /Root";
             return {};
         }
-        if (!AuthorNode(root, *scene.root_node, budget, bindings, error)
+        if (!AuthorNode(root, *scene.root_node, budget, bindings, samples, error)
+            || (animation.stack && !AuthorAnimation(layer, scene, animation, seconds, samples, error))
             || !AuthorMaterials(root, bindings, source, error)) {
             return {};
         }
