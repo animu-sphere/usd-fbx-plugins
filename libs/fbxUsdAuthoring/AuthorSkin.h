@@ -27,10 +27,10 @@ struct SkeletonTrack {
     PXR_NS::SdfPath scales;
 };
 
-bool AuthorSkins(const PXR_NS::SdfPrimSpecHandle& root, const ufbx_scene& scene,
-    std::vector<MeshDeformBinding>& bindings, const std::vector<PXR_NS::SdfPath>& nodePaths,
-    const std::string& source, std::size_t sampleCount, std::vector<SkeletonTrack>& tracks,
-    std::string& error);
+bool AuthorSkins(const PXR_NS::SdfPrimSpecHandle& root, const PXR_NS::SdfPath& scenePath,
+    const ufbx_scene& scene, std::vector<MeshDeformBinding>& bindings,
+    const std::vector<PXR_NS::SdfPath>& nodePaths, const std::string& source, std::size_t sampleCount,
+    std::vector<SkeletonTrack>& tracks, std::string& error);
 bool AuthorSkeletonSample(const ufbx_scene& evaluated, SkeletonTrack& track,
     const std::vector<double>& timeCodes, std::size_t index, std::size_t& budget, std::string& error);
 

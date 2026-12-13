@@ -140,7 +140,7 @@ const ufbx_matrix& GetAncestorBind(const ufbx_node& node)
     return node.node_to_world;
 }
 
-bool AuthorSkin(const SdfPrimSpecHandle& scope, const MeshDeformBinding& binding,
+bool AuthorSkin(const SdfPrimSpecHandle& scope, const SdfPath& scenePath, const MeshDeformBinding& binding,
     const ufbx_matrix& worldToRoot, const std::vector<SdfPath>& nodePaths, std::size_t sampleCount,
     SkinBudget& budget, SkeletonTrack& track, std::string& error)
 {
@@ -214,7 +214,7 @@ bool AuthorSkin(const SdfPrimSpecHandle& scope, const MeshDeformBinding& binding
     binds.reserve(jointCount);
     track.rest.reserve(jointCount);
     track.joints.reserve(jointCount);
-    const auto rootPath = scope->GetPath().GetParentPath();
+    // The Scene wrapper adds no FBX joint. Keep tokens relative to the model hierarchy.
     std::unordered_map<const ufbx_node*, int> jointIndices;
     for (const auto* node : track.nodes) {
         jointIndices.emplace(node, static_cast<int>(track.joints.size()));
@@ -228,7 +228,7 @@ bool AuthorSkin(const SdfPrimSpecHandle& scope, const MeshDeformBinding& binding
         }
         track.rest.push_back(ToUsdMatrix(local));
         binds.push_back(ToUsdMatrix(bindInRoot));
-        track.joints.push_back(nodePaths[node->typed_id].MakeRelativePath(rootPath).GetToken());
+        track.joints.push_back(nodePaths[node->typed_id].MakeRelativePath(scenePath).GetToken());
     }
 
     const int geometryJointIndex = static_cast<int>(track.joints.size());
@@ -239,7 +239,7 @@ bool AuthorSkin(const SdfPrimSpecHandle& scope, const MeshDeformBinding& binding
         track.nodes.push_back(binding.node);
         track.rest.push_back(ToUsdMatrix(binding.node->geometry_to_node));
         binds.push_back(ToUsdMatrix(geomBind));
-        track.joints.push_back(path.GetParentPath().MakeRelativePath(rootPath).GetToken());
+        track.joints.push_back(path.GetParentPath().MakeRelativePath(scenePath).GetToken());
     }
 
     std::vector<int> clusterToJoint;
@@ -310,7 +310,7 @@ bool Decompose(const VtMatrix4dArray& matrices, VtVec3fArray& translations, VtQu
 
 } // namespace
 
-bool AuthorSkins(const SdfPrimSpecHandle& root, const ufbx_scene& scene,
+bool AuthorSkins(const SdfPrimSpecHandle& root, const SdfPath& scenePath, const ufbx_scene& scene,
     std::vector<MeshDeformBinding>& bindings, const std::vector<SdfPath>& nodePaths,
     const std::string& source, std::size_t sampleCount, std::vector<SkeletonTrack>& tracks,
     std::string& error)
@@ -333,12 +333,7 @@ bool AuthorSkins(const SdfPrimSpecHandle& root, const ufbx_scene& scene,
                 error = "singular FBX root transform for skinning";
                 return false;
             }
-            std::string name = "Skeletons";
-            for (std::size_t suffix = 1;
-                 root->GetLayer()->GetPrimAtPath(root->GetPath().AppendChild(TfToken(name))); ++suffix) {
-                name = "Skeletons_" + std::to_string(suffix);
-            }
-            scope = SdfPrimSpec::New(root, name, SdfSpecifierDef, "Scope");
+            scope = SdfPrimSpec::New(root, "Skeletons", SdfSpecifierDef, "Scope");
             if (!scope) {
                 error = "could not author the skeleton scope";
                 return false;
@@ -347,7 +342,8 @@ bool AuthorSkins(const SdfPrimSpecHandle& root, const ufbx_scene& scene,
         }
         const auto worldToRoot = ufbx_matrix_invert(&rootWorld);
         SkeletonTrack track;
-        if (!AuthorSkin(scope, binding, worldToRoot, nodePaths, sampleCount, budget, track, error)) {
+        if (!AuthorSkin(
+                scope, scenePath, binding, worldToRoot, nodePaths, sampleCount, budget, track, error)) {
             return false;
         }
         binding.skeleton = track.skeleton;

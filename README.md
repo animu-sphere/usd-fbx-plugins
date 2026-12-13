@@ -2,6 +2,8 @@
 
 Open FBX as a read-only OpenUSD layer using ufbx. The importer maps node transforms, polygon meshes, normals, UV sets, Preview Surface materials, animated linear skinning, animated blend shapes, cameras, and lights to standard USD schemas. Compatible meshes share native USD prototypes. Geometry binds to shared materials under `/Root/Materials`, with texture graphs under each material's `preview` NodeGraph. It supports editing through USD references, payloads, and overrides. [Materials and textures](docs/design/MATERIALS.md)
 
+**Prim path change in v0.6.1.** FBX models now live under `/Root/Scene`, and the shared mesh sources moved to `/Root/__Prototypes`. References and payloads that target the `/Root` default prim keep their target. Update overrides and explicit paths to its descendants as needed. [v0.6.1 migration notes](docs/releases/v0.6.1.md)
+
 ## Build and install
 
 Use CMake 3.22 or newer, a C++20 compiler, and an OpenUSD 26.08 SDK built for the same runtime and C++ ABI as the host application. The ufbx sources are included in the repository. The build works offline with an installed SDK.

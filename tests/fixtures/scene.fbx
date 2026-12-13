@@ -72,7 +72,13 @@ Objects: {
     Model: 111, "Model::Child", "Null" {
         Version: 232
     }
-    Model: 112, "Model::MeshPrototypes", "Null" {
+    Model: 112, "Model::__Prototypes", "Null" {
+        Version: 232
+    }
+    Model: 113, "Model::Scene", "Null" {
+        Version: 232
+    }
+    Model: 114, "Model::Light", "Null" {
         Version: 232
     }
     NodeAttribute: 200, "NodeAttribute::Perspective", "Camera" {
@@ -206,9 +212,9 @@ Objects: {
 Connections: {
     C: "OO",100,0
     C: "OO",101,100
-    C: "OO",102,0
+    C: "OO",102,113
     C: "OO",103,0
-    C: "OO",104,0
+    C: "OO",104,113
     C: "OO",105,0
     C: "OO",106,0
     C: "OO",107,0
@@ -217,6 +223,8 @@ Connections: {
     C: "OO",110,0
     C: "OO",111,109
     C: "OO",112,0
+    C: "OO",113,0
+    C: "OO",114,104
     C: "OO",200,100
     C: "OO",201,102
     C: "OO",202,103

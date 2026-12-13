@@ -2,7 +2,9 @@
 
 ## Paths and transforms
 
-The default prim is `/Root`. Each FBX model becomes an Xform below that root. The importer sanitizes names with `TfMakeValidIdentifier` and assigns numeric suffixes in sibling order when names collide. An empty source name uses `Node` as its stem. The model prim preserves the source name as `displayName` and `customData.fbxSourceName`.
+The default prim is `/Root`. A full read always creates `/Root/Scene`, an identity Xform that contains the FBX model hierarchy. Each model becomes an Xform, including nulls, groups, and models with identity transforms. The importer preserves the FBX parent-child relationships. It sanitizes names with `TfMakeValidIdentifier` and assigns numeric suffixes in sibling order when names collide. An empty source name uses `Node` as its stem. The model prim preserves the source name as `displayName` and `customData.fbxSourceName`.
+
+Generated resources use fixed sibling paths `/Root/Materials`, `/Root/Skeletons`, and `/Root/__Prototypes`, each created on demand. An FBX model named `Materials` lives under `/Root/Scene/Materials`. Prim paths may change if an FBX re-export changes sibling order or internal element IDs. [v0.6.1 path migration](../releases/v0.6.1.md)
 
 A model with a mesh reserves its `Geometry` child. The geometric transform is authored on that child and the mesh is authored at `Geometry/Mesh`. An FBX child of the model remains a sibling of the geometry branch and inherits only node transforms.
 
@@ -30,7 +32,7 @@ Per read, animation is limited to 10,000 sample times, 50 million estimated eval
 
 ## Characters
 
-Skinning is enabled by default. Pass `skinning=false` as an Sdf file format argument to disable joint deformation. Node and geometry transforms and enabled blend shapes still apply. A successfully bound mesh upgrades `/Root` to a `SkelRoot`. Each skinned mesh binds to a `Skeleton` in the generated `Skeletons` scope. Joint paths follow the FBX model hierarchy below `/Root`, including unweighted ancestors of skin clusters. Bones without a skin binding remain ordinary Xforms.
+Skinning is enabled by default. Pass `skinning=false` as an Sdf file format argument to disable joint deformation. Node and geometry transforms and enabled blend shapes still apply. A successfully bound mesh upgrades `/Root` to a `SkelRoot`. Each skinned mesh binds to a `Skeleton` in `/Root/Skeletons`. Joint tokens use paths relative to `/Root/Scene`, including unweighted ancestors of skin clusters. This preserves the existing joint names and ordering because `Scene` contributes no joint transform. Bones without a skin binding remain ordinary Xforms.
 
 `bindTransforms` come from the clusters. For unweighted ancestors, the importer uses the FBX bind pose where available and the evaluated static transform otherwise. It expresses the mesh and joint bind transforms in the same space below `/Root`, so axis and unit conversion and composition apply once. `restTransforms` retain the evaluated static joint-local matrices. The geometry bind transform incorporates the FBX geometric transform. Per-control-point weights are normalized and padded with zeros to a fixed element size. Control points with no positive weights bind to a generated geometry joint, which follows the mesh and its geometric transform.
 
@@ -50,7 +52,7 @@ Invalid or duplicate control-point indices, offsets or channel weights outside f
 
 ## Cameras and lights
 
-Pass `cameras=false` or `lights=false` as Sdf file format arguments to omit the corresponding prims. Both features are enabled by default. The FBX model remains an Xform. Its `Camera` or `Light` child carries the geometric transform and basis conversion, so other FBX children inherit the model transform alone. Generated names take precedence in sibling name collisions. The selected take can animate both the model and attachment transforms.
+Pass `cameras=false` or `lights=false` as Sdf file format arguments to omit the corresponding attachments. Both features are enabled by default. The FBX model remains an Xform at its original position in the hierarchy under `/Root/Scene`. Its `Camera` or `Light` child carries the geometric transform and basis conversion, so other FBX children inherit the model transform alone. The importer reserves generated names for supported attachments even when the options suppress authoring, so source child paths remain stable. The selected take can animate both the model and attachment transforms.
 
 Perspective and orthographic cameras use `UsdGeomCamera`. The importer maps FBX's +X view axis and +Y up to USD's −Z view axis and +Y up. Perspective cameras use ufbx's evaluated gate or field of view and convert the focal length from millimeters. Orthographic cameras use ufbx's evaluated view size. The importer converts focal length and aperture to tenths of a meter and clipping distances to meters. It bakes the default FBX transform scale into the orthographic view size and clip distances because the USD camera frustum extracts a rigid view. Zero values for unspecified focal length and clip planes use 35 mm, 0.01 m, and 1000 m, respectively. Lens offsets, focus and depth of field, target constraints, stereo rig relationships, camera switching, and camera property animation are outside current coverage. [UsdGeomCamera](https://openusd.org/release/api/class_usd_geom_camera.html)
 
@@ -58,7 +60,7 @@ Directional lights use `DistantLight` with parallel rays. Point and spot lights 
 
 ## Instancing
 
-Two or more models attached to the same FBX mesh share one authored geometry source when the mesh has a uniform face material slot and no skinning, blend shape, or cache deformers. The `Geometry` prim on each model references the same source under an abstract `MeshPrototypes` scope and is instanceable. Its local geometric transform and direct material binding remain local to the instance root. This allows different models to use different materials while sharing geometry. Mesh topology, normals, and UVs are available at the existing `Geometry/Mesh` paths through instance proxies.
+Two or more models attached to the same FBX mesh share one authored geometry source when the mesh has a uniform face material slot and no skinning, blend shape, or cache deformers. The `Geometry` prim on each model references the same source under the abstract Scope `/Root/__Prototypes` and is instanceable. The `__` prefix marks authored sources for internal use. USD composes runtime prototypes from these sources and exposes mesh topology, normals, and UVs at `Geometry/Mesh` through instance proxies. The geometric transform and direct material binding stay local to each instance root, so models can use different transforms and materials while sharing geometry.
 
 Meshes with multiple face slots or deformers retain individual mesh prims for their bindings and deformation. Pass `instancing=false` to author ordinary mesh prims for all geometry. USD overrides can also clear `instanceable` on an individual `Geometry` prim before editing its descendants. References and payloads of the default prim include the prototype sources and materials. [USD scenegraph instancing](https://openusd.org/release/api/_usd__page__scenegraph_instancing.html)
 

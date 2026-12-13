@@ -3,11 +3,12 @@
 ## Scene structure
 
 ```text
-/Root                              Xform and default prim
-  /Model                           FBX model Xform
-    /Geometry                      Xform for the geometric transform
-      /Mesh                        Mesh
-        /Material_0                GeomSubset, when a face subset needs a binding
+/Root                              Xform or SkelRoot and default prim
+  /Scene                           Xform containing the source hierarchy
+    /Model                         FBX model Xform
+      /Geometry                    Xform for the geometric transform
+        /Mesh                      Mesh
+          /Material_0              GeomSubset, when a face subset needs a binding
   /Materials                       Scope
     /Material_0                    Material, with universal outputs:surface
       /preview                     NodeGraph, with outputs:surface
@@ -19,7 +20,7 @@
 
 The importer follows the glTF plugin's material scope and render-context graph conventions. Preview shaders and all their auxiliary nodes live under `preview`. The Material's universal surface output connects to the NodeGraph's surface output. MaterialX is planned for v0.7.0 and can use its own `mtlx` NodeGraph and render-context output. [usd-gltf-plugins material graph design](https://github.com/animu-sphere/usd-gltf-plugins/blob/419966567e422cc85408c2c902b23e849a7e110f/docs/architecture/MATERIAL_FACTORS.md)
 
-Materials are authored on demand and named `Material_{index}` using the zero-based FBX material index. The source name is preserved as `displayName` and `customData.fbxSourceName`. When a shared material needs different primvar names or a texture fallback on another mesh, an additional material with a numeric suffix holds that graph. If an FBX model already occupies `/Root/Materials`, the scope takes the next available numeric suffix.
+Materials are authored on demand under the fixed `/Root/Materials` Scope and named `Material_{index}` using the zero-based FBX material index. The source name is preserved as `displayName` and `customData.fbxSourceName`. When a shared material needs different primvar names or a texture fallback on another mesh, an additional material with a numeric suffix holds that graph. A top-level FBX model named `Materials` keeps its name at `/Root/Scene/Materials`.
 
 Bindings use each FBX model's material slots. A single material covering the mesh binds directly. Per-face assignments use the `materialBind` family of face subsets. A complete family is a partition. A family with unassigned faces is non-overlapping. Material and shader targets stay below the default prim so they compose through references and payloads.
 

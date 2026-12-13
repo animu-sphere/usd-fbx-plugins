@@ -435,12 +435,7 @@ bool AuthorInstances(const SdfPrimSpecHandle& root, const ufbx_scene& scene,
     if (instances.empty()) {
         return true;
     }
-    const auto layer = root->GetLayer();
-    std::string name = "MeshPrototypes";
-    for (std::size_t suffix = 1; layer->GetPrimAtPath(root->GetPath().AppendChild(TfToken(name))); ++suffix) {
-        name = "MeshPrototypes_" + std::to_string(suffix);
-    }
-    const auto scope = SdfPrimSpec::New(root, name, SdfSpecifierClass, "Scope");
+    const auto scope = SdfPrimSpec::New(root, "__Prototypes", SdfSpecifierClass, "Scope");
     if (!scope) {
         error = "could not author the mesh prototype scope";
         return false;
@@ -482,21 +477,14 @@ bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
         error = "could not represent the evaluated FBX transform at " + path.GetString();
         return false;
     }
-    if (!node.is_root) {
-        const std::string sourceName(node.name.data, node.name.length);
-        prim->SetInfo(SdfFieldKeys->DisplayName, VtValue(sourceName));
-        prim->SetCustomData("fbxSourceName", VtValue(sourceName));
-    }
+    const std::string sourceName(node.name.data, node.name.length);
+    prim->SetInfo(SdfFieldKeys->DisplayName, VtValue(sourceName));
+    prim->SetCustomData("fbxSourceName", VtValue(sourceName));
     if (node.mesh
         && !AuthorMesh(prim, node, budget, bindings, nodeSamples ? &nodeSamples->geometry : nullptr, error)) {
         return false;
     }
 
-    std::unordered_set<std::string> usedNames;
-    std::unordered_map<std::string, unsigned> suffixes;
-    if (node.mesh) {
-        usedNames.insert("Geometry");
-    }
     if (bindings.options.cameras && node.camera) {
         const auto camera = AuthorCamera(prim, node, error);
         if (!camera) {
@@ -509,7 +497,6 @@ bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
             error = "could not author the camera transform at " + path.GetString();
             return false;
         }
-        usedNames.insert("Camera");
     }
     if (bindings.options.lights && node.light && node.light->type != UFBX_LIGHT_VOLUME) {
         const auto light = AuthorLight(prim, node, error);
@@ -523,6 +510,24 @@ bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
             error = "could not author the light transform at " + path.GetString();
             return false;
         }
+    }
+    return true;
+}
+
+bool AuthorChildren(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget& budget,
+    SceneBindings& bindings, std::vector<NodeSamples>& samples, std::string& error)
+{
+    const auto& path = prim->GetPath();
+    std::unordered_set<std::string> usedNames;
+    std::unordered_map<std::string, unsigned> suffixes;
+    if (node.mesh) {
+        usedNames.insert("Geometry");
+    }
+    // Reserve supported attachments even when disabled so model paths stay stable.
+    if (node.camera) {
+        usedNames.insert("Camera");
+    }
+    if (node.light && node.light->type != UFBX_LIGHT_VOLUME) {
         usedNames.insert("Light");
     }
     for (const auto* child : node.children) {
@@ -538,7 +543,8 @@ bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
             error = "could not author node " + name + " below " + path.GetString();
             return false;
         }
-        if (!AuthorNode(childPrim, *child, budget, bindings, samples, error)) {
+        if (!AuthorNode(childPrim, *child, budget, bindings, samples, error)
+            || !AuthorChildren(childPrim, *child, budget, bindings, samples, error)) {
             return false;
         }
     }
@@ -718,12 +724,25 @@ SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const ImportOptions& options
             error = "could not author /Root";
             return {};
         }
-        if (!AuthorNode(root, *scene.root_node, budget, bindings, samples, error)
+        const auto& sourceRoot = *scene.root_node;
+        auto* rootSamples = samples.empty() ? nullptr : &samples[sourceRoot.typed_id].local;
+        ufbx_matrix rootTransform;
+        if (!GetLocalTransform(sourceRoot, rootTransform)
+            || !SetTransform(root, rootTransform, rootSamples)) {
+            error = "could not represent the evaluated FBX transform at /Root";
+            return {};
+        }
+        const auto scenePrim = SdfPrimSpec::New(root, "Scene", SdfSpecifierDef, "Xform");
+        if (!scenePrim) {
+            error = "could not author /Root/Scene";
+            return {};
+        }
+        if (!AuthorChildren(scenePrim, sourceRoot, budget, bindings, samples, error)
             || !AuthorInstances(root, scene, bindings.instances, budget, error)
             || !AuthorMaterials(root, bindings.materials, source, error)
             || (!bindings.nodePaths.empty()
-                && !AuthorSkins(root, scene, bindings.deformations, bindings.nodePaths, source,
-                    seconds.size(), skeletons, error))
+                && !AuthorSkins(root, scenePrim->GetPath(), scene, bindings.deformations, bindings.nodePaths,
+                    source, seconds.size(), skeletons, error))
             || (options.blendShapes
                 && !AuthorBlendShapes(root, bindings.deformations, seconds.size(), blendShapes, error))
             || (animation.stack

@@ -458,12 +458,7 @@ bool AuthorMaterials(const SdfPrimSpecHandle& root, const std::vector<MeshMateri
                 error = "could not obtain the MaterialBindingAPI schema";
                 return false;
             }
-            std::string name = "Materials";
-            for (std::size_t suffix = 1;
-                 root->GetLayer()->GetPrimAtPath(root->GetPath().AppendChild(TfToken(name))); ++suffix) {
-                name = "Materials_" + std::to_string(suffix);
-            }
-            scope = SdfPrimSpec::New(root, name, SdfSpecifierDef, "Scope");
+            scope = SdfPrimSpec::New(root, "Materials", SdfSpecifierDef, "Scope");
             if (!scope) {
                 error = "could not author the material scope";
                 return false;

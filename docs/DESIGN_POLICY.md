@@ -88,6 +88,8 @@ Use `libs/` for the core and authoring components, `plugins/` for OpenUSD plugin
 
 Prefer standard schemas. Define prim-name sanitization, collision handling, source-name preservation, and stable reference targets early.
 
+Use `/Root` as the asset composition boundary and place the FBX model hierarchy under `/Root/Scene`. Preserve source parent-child relationships, including groups defined in the FBX. Organize generated resources in scopes alongside `Scene`. [FBX scene semantics](design/FBX_SEMANTICS.md#paths-and-transforms)
+
 ## 7. Transforms
 
 Account for rotation order, pre/post rotations, rotation and scaling pivots, offsets, geometric transforms, inherit modes, and negative scales. Prefer evaluated matrices in `xformOp:transform`. Use authored TRS only after verifying its semantics and numeric error.
