@@ -4,7 +4,7 @@
 |---|---|
 | `libs/fbxCore` | Own the parsed scene, configure the vendored parser, and validate load settings independently of USD. |
 | `libs/fbxUsdAuthoring` | Author a temporary layer with standard USD schemas from the evaluated FBX scene. |
-| `plugins/usdFbxFileFormat` | Register the format, acquire the ArAsset, validate arguments, and publish complete layer data. |
+| `plugins/usdFbxFileFormat` | Register the file format and package resolver, acquire the ArAsset, validate arguments, and publish complete layer data. |
 | `tests` | Exercise the public USD entry points with project-authored fixtures and a memory-backed test resolver. |
 
 The two libraries link statically into the plugin. The install tree contains the plugin, registration resources, manifest, and licenses. ufbx headers and symbols are internal to the build.
@@ -21,13 +21,15 @@ Pull requests and pushes to `main` run `ost build` and `ost test` on Linux x86_6
 
 The [release workflow](../../.github/workflows/release.yml) runs when a `vX.Y.Z` tag is pushed. The tag must match `VERSION`, and the OpenStrata workspace and package manifest versions must agree. Both CMake builds use `VERSION` for the plugin's version. A manual run builds, tests, and uploads the platform packages as workflow artifacts.
 
-Each release build uses the corresponding main CI cell, runs the workspace tests, and checks the binary FBX fixture with `usdchecker` using the extracted bundle. The archive carries the project and ufbx license files under the plugin resources. The GitHub Release draft contains the archives, matching package manifests, SPDX SBOMs, in-toto build provenance, OCI pins, and a shared `SHA256SUMS`. Publish the draft in GitHub after reviewing the assets.
+Each release build uses the corresponding main CI cell, runs the workspace tests, and checks the static binary and textured FBX fixtures with `usdchecker` using the extracted bundle. The archive carries the project and ufbx license files under the plugin resources. The GitHub Release draft contains the archives, matching package manifests, SPDX SBOMs, in-toto build provenance, OCI pins, and a shared `SHA256SUMS`. Publish the draft in GitHub after reviewing the assets.
 
 Tag runs upload each tested package to `ghcr.io/animu-sphere/usd-fbx-plugins` under `usdFbxFileFormat-<version>-<target>` and record the OCI and OpenStrata artifact digests in the release notes and `package-pins.tsv`. Use the digest-pinned OCI reference with `ost artifact pull`. GitHub initially creates container packages as private. Set the package visibility to **Public** in its settings on initial setup so the workflow's anonymous resolution check can pass. [Package settings](https://github.com/orgs/animu-sphere/packages/container/usd-fbx-plugins/settings) · [GitHub visibility documentation](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-an-organization) · [usd-gltf-plugins release workflow](https://github.com/animu-sphere/usd-gltf-plugins/blob/main/.github/workflows/release.yml)
 
 ## Registration and layer lifetime
 
 The plugin registers extension `fbx`, format ID `openstrata-fbx`, and target `usd`. The `usd` target allows the normal `Usd.Stage.Open` and composition paths to select the plugin. OpenUSD rejects duplicate registrations for the same extension and target. Configure plugin discovery so that only one provider of the `fbx`/`usd` pair is present in a process.
+
+The same library registers `UsdFbxPackageResolver` for package-relative image paths in FBX. The resolver opens the source through ArAsset and uses a geometry-free parse to serve image bytes. [Embedded image paths and lifetime](../design/MATERIALS.md#embedded-images)
 
 `Read` opens the resolved path through ArResolver and uses the ArAsset buffer. The file format releases the buffer after parsing. The plugin authors Sdf specs on a temporary layer so that authoring can run inside the change block OpenUSD uses during reload. The plugin installs new layer data after authoring succeeds. Reload failures preserve the preceding contents. Metadata-only reads author the pseudo-root metadata, including `defaultPrim`, without authoring prim specs.
 

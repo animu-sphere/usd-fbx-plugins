@@ -3,3 +3,4 @@
 #include <string_view>
 
 inline constexpr std::string_view TriangleFbx = R"FBX(@FBX_TEST_FIXTURE@)FBX";
+inline constexpr std::string_view LookFbx = R"FBX(@FBX_TEST_LOOK_FIXTURE@)FBX";

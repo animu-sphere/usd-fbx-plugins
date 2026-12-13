@@ -12,15 +12,15 @@ void SceneDeleter::operator()(ufbx_scene* scene) const
     ufbx_free_scene(scene);
 }
 
-Scene LoadScene(std::span<const char> bytes, bool metadataOnly, std::string& error)
+Scene LoadScene(std::span<const char> bytes, SceneContent content, std::string& error)
 {
     ufbx_load_opts options{};
     options.temp_allocator.memory_limit = 256 * 1024 * 1024;
     options.result_allocator.memory_limit = 256 * 1024 * 1024;
     options.node_depth_limit = 128;
-    options.ignore_all_content = metadataOnly;
+    options.ignore_all_content = content == SceneContent::Metadata;
+    options.ignore_geometry = content == SceneContent::Media;
     options.ignore_animation = true;
-    options.ignore_embedded = true;
     options.skip_skin_vertices = true;
     options.skip_mesh_parts = true;
     options.strict = true;

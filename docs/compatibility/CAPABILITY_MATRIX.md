@@ -2,6 +2,8 @@
 
 Verification uses pinned OpenUSD 26.08 runtimes on macOS arm64, Windows x86_64, and Linux x86_64. The project-authored `triangle.fbx` and `static-scene.fbx` fixtures use ASCII FBX 7.4. `static-scene-binary.fbx` encodes the same scene as the latter in binary FBX 7.5 with compressed arrays. Their numeric expectations derive from the source geometry and transform parameters.
 
+Look development checks have run locally on macOS arm64 with OpenUSD 26.08. [Look fixture and graph conventions](../design/MATERIALS.md#verification)
+
 | Capability | Status | Evidence and limits |
 |---|---|---|
 | ASCII FBX 7.4 | Supported | The project fixtures open through `Usd.Stage.Open`, pass `usdchecker`, and export as USDA with `usdcat`. |
@@ -15,8 +17,11 @@ Verification uses pinned OpenUSD 26.08 runtimes on macOS arm64, Windows x86_64, 
 | Clean-install discovery | Supported | CTest installs to a fresh prefix and opens a stage through the installed registration. |
 | Malformed input handling | Partial | Tests include malformed input, a failed reload, invalid point, normal, and UV indices, out-of-range UVs, and a singular parent requiring scale compensation. Authoring fuzzing and sanitizer coverage are pending. |
 | Normals and UVs | Supported | Tests cover indexed face-corner normals, UV seams, direct per-point and constant UV sets, UV name collisions, and attribute ordering after handedness conversion. |
-| Vertex colors and material subsets | Unsupported | Scheduled for later work. |
-| Materials, textures, and embedded-media resolution | Unsupported | Scheduled for look development. |
+| Vertex colors | Unsupported | Scheduled for later work. |
+| Material bindings and subsets | Supported | The look fixture checks direct bindings, face partitions, per-model slots on a shared mesh, and targets under references and payloads. |
+| Preview Surface | Partial | Tests verify the universal output through the `preview` NodeGraph, with numeric Lambert, Phong, and PBR inputs. MaterialX, layered graphs, and renderer fidelity remain outside this coverage. |
+| External textures | Partial | Checks cover relative paths, named UV sets, an inverse UV transform, a missing image, relocation, and a texture beside the FBX in USDZ. Color and raw inputs use different color spaces. |
+| Embedded PNG and JPEG | Partial | ArAsset and Hio checks cover standalone files and a memory-backed FBX. Tests exercise resolution across reload and the lifetime of an open image. OpenUSD 26.08 dispatch limits nested embedded images; those slots use material fallbacks. |
 | Animation, skinning, and blend shapes | Unsupported | Scheduled for animation and character work. |
 | Cameras, lights, native instances, and user properties | Unsupported | Scheduled for later scene work. |
 | DCC exporter compatibility | Untested | Blender, Maya, 3ds Max, MotionBuilder, Unity, Unreal Engine, and Mixamo need separate evidence. |

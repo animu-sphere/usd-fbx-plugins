@@ -3,7 +3,10 @@ find_package(Threads REQUIRED)
 
 set(fixture_dir "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 set(resolver_dir "${CMAKE_CURRENT_BINARY_DIR}/resolver")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${fixture_dir}/triangle.fbx" "${fixture_dir}/look.fbx")
 file(READ "${fixture_dir}/triangle.fbx" FBX_TEST_FIXTURE)
+file(READ "${fixture_dir}/look.fbx" FBX_TEST_LOOK_FIXTURE)
 configure_file(integration/Fixture.h.in generated/Fixture.h @ONLY)
 
 add_library(FbxTestResolver MODULE integration/TestResolver.cpp)
@@ -19,6 +22,10 @@ configure_file(integration/resolverPlugInfo.json.in "${resolver_dir}/plugInfo.js
 add_executable(fbxIntegration integration/Import.cpp)
 target_compile_features(fbxIntegration PRIVATE cxx_std_20)
 target_link_libraries(fbxIntegration PRIVATE fbxOpenUSD Threads::Threads)
+if(TARGET fbxOpenUSDImaging)
+    target_link_libraries(fbxIntegration PRIVATE fbxOpenUSDImaging)
+    target_compile_definitions(fbxIntegration PRIVATE FBX_TEST_HIO)
+endif()
 add_dependencies(fbxIntegration usdFbxFileFormat FbxTestResolver)
 
 add_test(NAME fbx.import

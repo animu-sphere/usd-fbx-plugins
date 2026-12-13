@@ -9,7 +9,8 @@ include("${FBX_WORKSPACE_ROOT}/cmake/OpenUSD.cmake")
 add_subdirectory("${FBX_WORKSPACE_ROOT}/libs/fbxCore" "${CMAKE_CURRENT_BINARY_DIR}/fbxCore")
 add_subdirectory("${FBX_WORKSPACE_ROOT}/libs/fbxUsdAuthoring" "${CMAKE_CURRENT_BINARY_DIR}/fbxUsdAuthoring")
 
-add_library(usdFbxFileFormat SHARED src/FbxFileFormat.cpp)
+add_library(usdFbxFileFormat SHARED src/FbxFileFormat.cpp src/FbxPackageResolver.cpp src/ReadAssetScene.cpp)
+target_include_directories(usdFbxFileFormat PRIVATE "${FBX_WORKSPACE_ROOT}/third_party/ufbx")
 target_compile_definitions(usdFbxFileFormat PRIVATE FBX_PLUGIN_VERSION="${PROJECT_VERSION}")
 target_link_libraries(usdFbxFileFormat PRIVATE fbxUsdAuthoring fbxCore)
 set_target_properties(usdFbxFileFormat PROPERTIES

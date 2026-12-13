@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-add_library(fbxUsdAuthoring STATIC AuthorScene.cpp)
+add_library(fbxUsdAuthoring STATIC AuthorMaterials.cpp AuthorScene.cpp)
 target_include_directories(fbxUsdAuthoring PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(fbxUsdAuthoring PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/ufbx")
 target_link_libraries(fbxUsdAuthoring PUBLIC fbxOpenUSD PRIVATE fbxCore)
