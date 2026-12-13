@@ -13,9 +13,8 @@ Update the [capability matrix](docs/compatibility/CAPABILITY_MATRIX.md) when the
 Use `clang-format` 18.1.8 and the repository [configuration](.clang-format). Format the first-party C and C++ files you change. Keep vendored files under `third_party/` in their upstream form.
 
 ```sh
-clang-format -i path/to/file.cpp path/to/file.h
-git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' ':!third_party/**' \
-  | xargs -0 clang-format --dry-run --Werror
+git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' '*.h.in' ':!third_party/**' \
+  | xargs -0 clang-format -i
 ```
 
 ## Pull requests

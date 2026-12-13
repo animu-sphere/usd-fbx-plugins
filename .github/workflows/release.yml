@@ -12,50 +12,23 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  BUNDLE: plugins/usdFbxFileFormat
+
 jobs:
-  build:
+  preflight:
     if: github.event_name == 'workflow_dispatch' || !github.event.deleted
-    runs-on: macos-15
-    env:
-      BUNDLE: plugins/usdFbxFileFormat
+    runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
-      - name: Check out the release commit
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
           persist-credentials: false
-      - name: Bootstrap the pinned OpenStrata CLI
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="$(sed -n '/^bootstrap:/,/^[^ ]/s/^    version: "\(.*\)"/\1/p' openstrata.ci.yaml)"
-          repository="$(sed -n '/^bootstrap:/,/^[^ ]/s/^    repository: //p' openstrata.ci.yaml)"
-          checksum="$(sed -n '/^bootstrap:/,/^[^ ]/s/^      aarch64-apple-darwin: //p' openstrata.ci.yaml)"
-          [[ -n "$version" && -n "$repository" && -n "$checksum" ]]
-          asset=ost-cli-aarch64-apple-darwin.tar.xz
-          work="$(mktemp -d "$RUNNER_TEMP/ost.XXXXXX")"
-          curl --fail --silent --show-error --location --retry 3 \
-            --output "$work/$asset" "https://github.com/$repository/releases/download/v$version/$asset"
-          (cd "$work" && printf '%s  %s\n' "$checksum" "$asset" | shasum -a 256 -c -)
-          tar -xf "$work/$asset" -C "$work"
-          bin="$work/ost-cli-aarch64-apple-darwin"
-          test "$("$bin/ost" --version)" = "ost $version"
-          printf '%s\n' "$bin" >> "$GITHUB_PATH"
-          printf 'OST_HOME=%s/ost-release\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
-      - name: Read the macOS release runtime from source CI
-        id: runtime
-        shell: bash
-        run: |
-          set -euo pipefail
-          ost ci validate
-          ost ci matrix --json --lane main | jq -e \
-            '.data.cells[] | select(.name == "workspace-main-macos")' > "$RUNNER_TEMP/release-cell.json"
-          printf 'python=%s\n' "$(jq -er '.host_python' "$RUNNER_TEMP/release-cell.json")" >> "$GITHUB_OUTPUT"
-      - name: Set up the runtime's Python
-        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
-          python-version: ${{ steps.runtime.outputs.python }}
+          python-version: "3.13"
       - name: Validate the version and tag
         id: version
         shell: bash
@@ -81,90 +54,206 @@ jobs:
                   raise SystemExit(f"The release record docs/releases/{tag}.md is missing")
           print(f"version={version}")
           PY
-      - name: Pull and verify the pinned OpenUSD runtime
+      - uses: ./.github/actions/bootstrap-ost
+      - name: Use the main CI runtime matrix
+        id: matrix
         shell: bash
         run: |
           set -euo pipefail
-          cell="$RUNNER_TEMP/release-cell.json"
-          artifact="$(jq -er '.runtime_artifact' "$cell")"
-          platform="$(jq -er '.platform' "$cell")"
-          profile="$(jq -er '.profile' "$cell")"
-          compatibility=(--require-openusd "$(jq -er '.require_openusd' "$cell")"
-            --require-openusd-version "$(jq -er '.require_openusd_version' "$cell")")
-          ost artifact pull "$(jq -er '.runtime_remote' "$cell")" --expect-artifact "$artifact" \
+          ost ci validate
+          matrix="$(ost ci matrix --json --lane main | jq -ec '
+            [.data.cells[] | select(.kind == "workspace" and .verify == "test") |
+              . + {
+                release_platform: (.require_openusd | split("/") | .[1:3] | join("-")),
+                host_packages_apt: ((.host_packages.apt // []) | join(" "))
+              }] | select(length > 0 and length == (unique_by(.release_platform) | length))
+              | {include: .}')"
+          printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build ${{ matrix.release_platform }}
+    needs: preflight
+    runs-on: ${{ matrix.runs_on }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.preflight.outputs.matrix) }}
+    env:
+      OST_HOME: ${{ github.workspace }}/.ost-release-home
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/bootstrap-ost
+      - name: Install Linux runtime dependencies
+        if: matrix.host_packages_apt != ''
+        shell: bash
+        env:
+          HOST_PACKAGES_APT: ${{ matrix.host_packages_apt }}
+        run: |
+          set -euo pipefail
+          read -r -a packages <<< "$HOST_PACKAGES_APT"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends "${packages[@]}"
+      - name: Set up the runtime's Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: ${{ matrix.host_python }}
+      - name: Pull and verify the pinned OpenUSD runtime
+        shell: bash
+        env:
+          RUNTIME_REMOTE: ${{ matrix.runtime_remote }}
+          RUNTIME_ARTIFACT: ${{ matrix.runtime_artifact }}
+          OPENUSD_CELL: ${{ matrix.require_openusd }}
+          OPENUSD_VERSION: ${{ matrix.require_openusd_version }}
+          MINIMUM_TRUST: ${{ matrix.minimum_trust }}
+          PLATFORM: ${{ matrix.platform }}
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          set -euo pipefail
+          compatibility=(--require-openusd "$OPENUSD_CELL" --require-openusd-version "$OPENUSD_VERSION")
+          ost artifact pull "$RUNTIME_REMOTE" --expect-artifact "$RUNTIME_ARTIFACT" \
             --require-kind runtime "${compatibility[@]}"
-          ost artifact verify "$artifact" --minimum-trust "$(jq -er '.minimum_trust' "$cell")" \
+          ost artifact verify "$RUNTIME_ARTIFACT" --minimum-trust "$MINIMUM_TRUST" \
             --require-sbom --require-provenance "${compatibility[@]}"
-          ost runtime pull "$platform" --profile "$profile" --from-artifact "$artifact"
-          ost runtime validate "$platform" --profile "$profile"
+          ost runtime pull "$PLATFORM" --profile "$PROFILE" --from-artifact "$RUNTIME_ARTIFACT"
+          ost runtime validate "$PLATFORM" --profile "$PROFILE"
       - name: Build and test the workspace and package the plugin
         shell: bash
         env:
-          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_VERSION: ${{ needs.preflight.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+          PROFILE: ${{ matrix.profile }}
         run: |
           set -euo pipefail
-          cell="$RUNNER_TEMP/release-cell.json"
-          target=(--target "$(jq -er '.platform' "$cell")" --profile "$(jq -er '.profile' "$cell")")
+          target=(--target "$PLATFORM" --profile "$PROFILE")
           ost build "${target[@]}"
           ost test "${target[@]}"
           ost plugin build "$BUNDLE" "${target[@]}"
-          ost plugin package "$BUNDLE" "${target[@]}" --json > "$RUNNER_TEMP/package.json"
-          archive="$(jq -er '.data.archive' "$RUNNER_TEMP/package.json")"
-          jq -e --arg version "$RELEASE_VERSION" '.plugin.version == $version' "$(dirname "$archive")/manifest.json" > /dev/null
-          ost plugin test "$BUNDLE" --from-package "${target[@]}" --json
-      - name: Open the binary fixture from the extracted package
-        shell: bash
-        run: |
-          set -euo pipefail
-          cell="$RUNNER_TEMP/release-cell.json"
-          target=(--target "$(jq -er '.platform' "$cell")" --profile "$(jq -er '.profile' "$cell")")
-          archive="$(jq -er '.data.archive' "$RUNNER_TEMP/package.json")"
-          unpacked="$(mktemp -d "$RUNNER_TEMP/fbx-package.XXXXXX")"
-          tar -xf "$archive" -C "$unpacked"
-          licenses="$unpacked/plugin/resources/usdFbxFileFormat/licenses"
-          cmp "$GITHUB_WORKSPACE/LICENSE" "$licenses/LICENSE"
-          cmp "$GITHUB_WORKSPACE/third_party/ufbx/LICENSE" "$licenses/ufbx/LICENSE"
-          ost plugin run "$BUNDLE" "${target[@]}" --no-inject --plugin-path "$unpacked" -- \
-            usdchecker "$GITHUB_WORKSPACE/tests/fixtures/static-scene-binary.fbx"
-      - name: Collect the archive, evidence, and checksums
-        shell: bash
-        run: |
-          set -euo pipefail
-          archive="$(jq -er '.data.archive' "$RUNNER_TEMP/package.json")"
+          ost plugin package "$BUNDLE" "${target[@]}" --json > release-package.json
+          archive="$(jq -er '.data.archive' release-package.json)"
+          if [ "$RUNNER_OS" = Windows ]; then archive="$(cygpath -u "$archive")"; fi
           directory="$(dirname "$archive")"
-          mkdir release-assets
-          cp "$archive" "$directory/manifest.json" "$directory/sbom.spdx.json" release-assets/
-          (cd release-assets && shasum -a 256 -- * > SHA256SUMS)
-      - name: Upload release assets
+          jq -e --arg version "$RELEASE_VERSION" '
+            .plugin.version == $version and .provenance.build_outputs.status == "matched"
+          ' "$directory/manifest.json" > /dev/null
+          ost plugin test "$BUNDLE" --from-package "${target[@]}" --json
+
+          mkdir release-package
+          cp "$archive" "$directory/manifest.json" "$directory/sbom.spdx.json" \
+            "$directory/provenance.intoto.jsonl" "$directory/SHA256SUMS" release-package/
+          ost artifact import release-package
+          digest="$(jq -er '.data.archive_digest' release-package.json)"
+          ost artifact verify "$digest" --require-sbom --require-provenance
+          ost artifact extract "$digest" release-unpacked
+          licenses=release-unpacked/plugin/resources/usdFbxFileFormat/licenses
+          cmp LICENSE "$licenses/LICENSE"
+          cmp third_party/ufbx/LICENSE "$licenses/ufbx/LICENSE"
+          ost plugin run "$BUNDLE" "${target[@]}" --no-inject --plugin-path release-unpacked -- \
+            usdchecker "$GITHUB_WORKSPACE/tests/fixtures/static-scene-binary.fbx"
+      - name: Upload the tested package
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: usd-fbx-plugins-${{ steps.version.outputs.version }}-macos-arm64
-          path: release-assets/
+          name: package-${{ matrix.release_platform }}
+          path: release-package/
           if-no-files-found: error
+          overwrite: true
+
+  publish:
+    name: Publish packages to GHCR
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    needs: [preflight, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      OST_HOME: ${{ github.workspace }}/.ost-release-home
+      OCI_REPOSITORY: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/bootstrap-ost
+      - name: Download the tested packages
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: package-*
+          path: packages
+      - name: Publish versioned packages and record their digests
+        shell: bash
+        env:
+          OST_REGISTRY_USER: ${{ github.actor }}
+          OST_REGISTRY_PASSWORD: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for manifest in packages/package-*/manifest.json; do
+            digest="$(jq -er '.archive_digest' "$manifest")"
+            tag="$(jq -er '[.plugin.name, .plugin.version, .target] | join("-")' "$manifest")"
+            ost artifact import "$manifest" >&2
+            ost artifact verify "$digest" --require-sbom --require-provenance >&2
+            push="$(ost artifact push "$digest" "oci://${OCI_REPOSITORY,,}:$tag" --json < /dev/null)"
+            oci="$(jq -er --arg digest "$digest" '.data | select(.artifact_digest == $digest) | .oci_digest' <<< "$push")"
+            printf '%s\t%s\t%s\n' "$tag" "oci://${OCI_REPOSITORY,,}@$oci" "$digest"
+          done > package-pins.tsv
+      - name: Verify the published packages resolve anonymously
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS=$'\t' read -r tag locator _; do
+            if ! ost artifact resolve "$locator"; then
+              echo "::error title=GHCR public access::Cannot resolve $tag anonymously. Check the visibility of ${OCI_REPOSITORY,,} in GitHub Packages."
+              exit 1
+            fi
+          done < package-pins.tsv
+      - name: Upload the OCI pins
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: package-pins
+          path: package-pins.tsv
+          if-no-files-found: error
+          overwrite: true
 
   release:
     name: Create GitHub Release draft
     if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
-    needs: build
+    needs: [build, publish]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - name: Download the tested release assets
+      - name: Download the tested packages and OCI pins
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: usd-fbx-plugins-${{ needs.build.outputs.version }}-macos-arm64
-          path: release-assets
-      - name: Verify the checksums and create the draft
+          pattern: package-*
+          path: packages
+      - name: Assemble release assets and create the draft
         shell: bash
-        working-directory: release-assets
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          sha256sum --check SHA256SUMS
+          mkdir release-assets
+          for manifest in packages/package-*/manifest.json; do
+            directory="$(dirname "$manifest")"
+            archive="$(jq -er '.archive' "$manifest")"
+            stem="${archive%.tar.zst}"
+            (cd "$directory" && sha256sum --check SHA256SUMS)
+            cp "$directory/$archive" release-assets/
+            cp "$manifest" "release-assets/$stem.manifest.json"
+            cp "$directory/sbom.spdx.json" "release-assets/$stem.sbom.spdx.json"
+            cp "$directory/provenance.intoto.jsonl" "release-assets/$stem.provenance.intoto.jsonl"
+          done
+          cp packages/package-pins/package-pins.tsv release-assets/
+          (cd release-assets && sha256sum -- * > SHA256SUMS && sha256sum --check SHA256SUMS)
+
           record="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/releases/$GITHUB_REF_NAME.md"
+          {
+            printf '[Release record](%s)\n\n' "$record"
+            printf '## OpenStrata package pins\n\n| Package | OCI reference | Artifact digest |\n| --- | --- | --- |\n'
+            while IFS=$'\t' read -r tag locator digest; do
+              printf '| `%s` | `%s` | `%s` |\n' "$tag" "$locator" "$digest"
+            done < release-assets/package-pins.tsv
+          } > release-notes.md
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
-            --notes "[Release record]($record)" \
-            --title "usd-fbx-plugins $GITHUB_REF_NAME" -- *
+            --notes-file release-notes.md --title "usd-fbx-plugins $GITHUB_REF_NAME" -- release-assets/*

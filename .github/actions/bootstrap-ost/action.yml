@@ -1,0 +1,40 @@
+name: Bootstrap OpenStrata
+description: Install the CLI pinned in openstrata.ci.yaml
+
+runs:
+  using: composite
+  steps:
+    - name: Download and verify the pinned CLI
+      shell: bash
+      run: |
+        set -euo pipefail
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) triple=x86_64-unknown-linux-musl; ext=tar.xz ;;
+          macOS-ARM64) triple=aarch64-apple-darwin; ext=tar.xz ;;
+          Windows-X64) triple=x86_64-pc-windows-msvc; ext=zip ;;
+          *) echo "Unsupported OpenStrata runner $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+        version="$(sed -n '/^bootstrap:/,/^[^ ]/s/^    version: "\(.*\)"/\1/p' openstrata.ci.yaml)"
+        repository="$(sed -n '/^bootstrap:/,/^[^ ]/s/^    repository: //p' openstrata.ci.yaml)"
+        checksum="$(sed -n "/^bootstrap:/,/^[^ ]/s/^      $triple: //p" openstrata.ci.yaml)"
+        [[ -n "$version" && -n "$repository" && "$checksum" =~ ^[0-9a-f]{64}$ ]]
+        asset="ost-cli-$triple.$ext"
+        work="$(mktemp -d)"
+        curl --fail --silent --show-error --location --retry 3 \
+          --output "$work/$asset" "https://github.com/$repository/releases/download/v$version/$asset"
+        hash=(shasum -a 256)
+        if command -v sha256sum > /dev/null; then hash=(sha256sum); fi
+        (cd "$work" && printf '%s  %s\n' "$checksum" "$asset" | "${hash[@]}" -c -)
+        if [ "$RUNNER_OS" = Windows ]; then
+          export OST_CLI_ARCHIVE="$(cygpath -w "$work/$asset")"
+          export OST_CLI_DESTINATION="$(cygpath -w "$work")"
+          powershell -NoProfile -Command 'Expand-Archive -LiteralPath $env:OST_CLI_ARCHIVE -DestinationPath $env:OST_CLI_DESTINATION'
+          executable="$(find "$work" -type f -name ost.exe -print -quit)"
+          bin_dir="$(cygpath -w "$(dirname "$executable")")"
+        else
+          tar -xf "$work/$asset" -C "$work"
+          executable="$(find "$work" -type f -name ost -print -quit)"
+          bin_dir="$(dirname "$executable")"
+        fi
+        test "$("$executable" --version | tr -d '\r')" = "ost $version"
+        printf '%s\n' "$bin_dir" >> "$GITHUB_PATH"

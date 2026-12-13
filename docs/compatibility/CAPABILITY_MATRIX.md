@@ -1,6 +1,6 @@
 # Capability matrix
 
-Local verification uses OpenUSD 26.08 on macOS arm64. The project-authored `triangle.fbx` and `static-scene.fbx` fixtures use ASCII FBX 7.4. `static-scene-binary.fbx` encodes the same scene as the latter in binary FBX 7.5 with compressed arrays. Their numeric expectations derive from the source geometry and transform parameters.
+Verification uses pinned OpenUSD 26.08 runtimes on macOS arm64, Windows x86_64, and Linux x86_64. The project-authored `triangle.fbx` and `static-scene.fbx` fixtures use ASCII FBX 7.4. `static-scene-binary.fbx` encodes the same scene as the latter in binary FBX 7.5 with compressed arrays. Their numeric expectations derive from the source geometry and transform parameters.
 
 | Capability | Status | Evidence and limits |
 |---|---|---|
@@ -21,4 +21,4 @@ Local verification uses OpenUSD 26.08 on macOS arm64. The project-authored `tria
 | Cameras, lights, native instances, and user properties | Unsupported | Scheduled for later scene work. |
 | DCC exporter compatibility | Untested | Blender, Maya, 3ds Max, MotionBuilder, Unity, Unreal Engine, and Mixamo need separate evidence. |
 | Interactive viewing and rendering | Untested | The local headless runtime failed to start its renderer for both FBX and native USDA. |
-| Windows and Linux | Untested | Hosted runtime results are pending. |
+| Windows x86_64 and Linux x86_64 | Supported | The workspace tests and the extracted bundle's binary fixture check pass on Windows Server 2022 and Ubuntu 24.04 with [the pinned OpenStrata runtimes](../../openstrata.ci.yaml). |
