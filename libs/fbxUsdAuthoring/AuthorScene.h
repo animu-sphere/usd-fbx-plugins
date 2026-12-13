@@ -15,6 +15,9 @@ struct ImportOptions {
     AnimationOptions animation;
     bool skinning = true;
     bool blendShapes = true;
+    bool cameras = true;
+    bool lights = true;
+    bool instancing = true;
 };
 
 PXR_NS::SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const ImportOptions& options,

@@ -1,6 +1,6 @@
 # OpenUSD FBX Plugins
 
-Open FBX as a read-only OpenUSD layer using ufbx. The importer maps node transforms, polygon meshes, normals, UV sets, Preview Surface materials, animated linear skinning, and animated blend shapes to standard USD schemas. Geometry binds to shared materials under `/Root/Materials`, with texture graphs under each material's `preview` NodeGraph. It supports editing through USD references, payloads, and overrides. [Materials and textures](docs/design/MATERIALS.md)
+Open FBX as a read-only OpenUSD layer using ufbx. The importer maps node transforms, polygon meshes, normals, UV sets, Preview Surface materials, animated linear skinning, animated blend shapes, cameras, and lights to standard USD schemas. Compatible meshes share native USD prototypes. Geometry binds to shared materials under `/Root/Materials`, with texture graphs under each material's `preview` NodeGraph. It supports editing through USD references, payloads, and overrides. [Materials and textures](docs/design/MATERIALS.md)
 
 ## Build and install
 
@@ -39,6 +39,8 @@ print(stage.GetStartTimeCode(), stage.GetEndTimeCode())  # -3.75 0.0
 ```
 
 Skinned characters and facial blend shapes use UsdSkel. Use `skinning=false` to disable joint deformation, `blendShapes=false` to disable morph targets, or `animation=false` to inspect the static pose with the enabled deformers applied. [Character mapping and limits](docs/design/FBX_SEMANTICS.md#characters) · [Blend shape mapping and limits](docs/design/FBX_SEMANTICS.md#blend-shapes)
+
+Use `cameras=false` or `lights=false` to omit those scene elements. Use `instancing=false` to import distinct, individually overridable mesh prims. [Camera and light mapping](docs/design/FBX_SEMANTICS.md#cameras-and-lights) · [Mesh instancing](docs/design/FBX_SEMANTICS.md#instancing)
 
 With an OpenStrata CY2026 `usd` runtime for OpenUSD 26.08 installed, use `ost build` and `ost test` at the workspace root, or `ost plugin build plugins/usdFbxFileFormat` for a staged plugin bundle.
 

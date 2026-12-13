@@ -4,6 +4,7 @@
 #include "Animation.h"
 #include "AuthorBlendShapes.h"
 #include "AuthorMaterials.h"
+#include "AuthorOptics.h"
 #include "AuthorSkin.h"
 #include "LayerAttribute.h"
 #include "SceneTransform.h"
@@ -18,12 +19,16 @@
 #include <pxr/usd/sdf/attributeSpec.h>
 #include <pxr/usd/sdf/changeBlock.h>
 #include <pxr/usd/sdf/primSpec.h>
+#include <pxr/usd/sdf/reference.h>
 #include <pxr/usd/sdf/schema.h>
 #include <pxr/usd/usdGeom/tokens.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
+#include <map>
+#include <memory>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -108,12 +113,49 @@ struct NodeSamples {
     TransformSamples geometry;
 };
 
+struct OpticsTrack {
+    std::size_t nodeId;
+    ufbx_matrix (*getTransform)(const ufbx_node&);
+    TransformSamples samples;
+};
+
+struct MeshInstances {
+    std::uint32_t uniformSlot;
+    std::vector<SdfPrimSpecHandle> geometries;
+    std::shared_ptr<std::vector<std::string>> uvNames;
+};
+
 struct SceneBindings {
+    const ImportOptions& options;
     std::vector<MeshMaterialBinding> materials;
     std::vector<MeshDeformBinding> deformations;
     std::vector<SdfPath> nodePaths;
-    bool blendShapes = false;
+    std::vector<OpticsTrack> optics;
+    std::map<std::uint32_t, MeshInstances> instances;
 };
+
+void FindInstances(const ufbx_scene& scene, std::map<std::uint32_t, MeshInstances>& instances)
+{
+    for (const auto* mesh : scene.meshes) {
+        if (mesh->instances.count < 2 || mesh->skin_deformers.count || mesh->blend_deformers.count
+            || mesh->cache_deformers.count) {
+            continue;
+        }
+        if (std::count_if(mesh->instances.begin(), mesh->instances.end(),
+                [mesh](const ufbx_node* node) { return node->mesh == mesh; })
+            < 2) {
+            continue;
+        }
+        const auto& slots = mesh->face_material;
+        const std::uint32_t slot = slots.count ? slots.data[0] : 0;
+        if (slots.count
+            && (slots.count != mesh->faces.count
+                || !std::all_of(slots.begin(), slots.end(), [slot](auto value) { return value == slot; }))) {
+            continue;
+        }
+        instances.emplace(mesh->typed_id, MeshInstances{slot, {}, {}});
+    }
+}
 
 std::string MakeUniqueName(const std::string& stem, std::unordered_set<std::string>& usedNames,
     std::unordered_map<std::string, unsigned>& suffixes)
@@ -285,11 +327,10 @@ bool AuthorUVSets(const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh, MeshBudg
     return true;
 }
 
-bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget& budget,
-    SceneBindings& bindings, TransformSamples* samples, std::string& error)
+bool AuthorMeshData(const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh, MeshBudget& budget,
+    std::vector<std::string>* uvNames, std::string& error)
 {
     const auto& path = prim->GetPath();
-    const auto& mesh = *node.mesh;
     if (mesh.vertices.count > budget.points || mesh.vertex_indices.count > budget.corners) {
         error = "mesh authoring budget exceeded at " + path.GetString();
         return false;
@@ -337,29 +378,94 @@ bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
         return false;
     }
 
-    const auto geometry = SdfPrimSpec::New(prim, "Geometry", SdfSpecifierDef, "Xform");
-    const SdfPrimSpecHandle usdMesh =
-        geometry ? SdfPrimSpec::New(geometry, "Mesh", SdfSpecifierDef, "Mesh") : SdfPrimSpecHandle{};
-    if (!usdMesh || !SetTransform(geometry, node.geometry_to_node, samples)
-        || !SetAttribute(usdMesh, UsdGeomTokens->subdivisionScheme, SdfValueTypeNames->Token,
+    if (!SetAttribute(prim, UsdGeomTokens->subdivisionScheme, SdfValueTypeNames->Token,
             VtValue(UsdGeomTokens->none), SdfVariabilityUniform)
-        || !SetAttribute(usdMesh, UsdGeomTokens->points, SdfValueTypeNames->Point3fArray, VtValue(points))
+        || !SetAttribute(prim, UsdGeomTokens->points, SdfValueTypeNames->Point3fArray, VtValue(points))
         || !SetAttribute(
-            usdMesh, UsdGeomTokens->faceVertexCounts, SdfValueTypeNames->IntArray, VtValue(faceSizes))
+            prim, UsdGeomTokens->faceVertexCounts, SdfValueTypeNames->IntArray, VtValue(faceSizes))
         || !SetAttribute(
-            usdMesh, UsdGeomTokens->faceVertexIndices, SdfValueTypeNames->IntArray, VtValue(indices))) {
+            prim, UsdGeomTokens->faceVertexIndices, SdfValueTypeNames->IntArray, VtValue(indices))) {
         error = "could not author mesh at " + path.GetString();
         return false;
     }
-    std::vector<std::string>* uvNames = nullptr;
+    return AuthorNormals(prim, mesh, budget, error) && AuthorUVSets(prim, mesh, budget, uvNames, error);
+}
+
+bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget& budget,
+    SceneBindings& bindings, TransformSamples* samples, std::string& error)
+{
+    const auto& mesh = *node.mesh;
+    const auto geometry = SdfPrimSpec::New(prim, "Geometry", SdfSpecifierDef, "Xform");
+    if (!SetTransform(geometry, node.geometry_to_node, samples)) {
+        error = "could not author the geometry transform at " + prim->GetPath().GetString();
+        return false;
+    }
+    if (const auto it = bindings.instances.find(mesh.typed_id); it != bindings.instances.end()) {
+        auto& instances = it->second;
+        instances.geometries.push_back(geometry);
+        if (node.materials.count) {
+            if (!instances.uvNames) {
+                instances.uvNames = std::make_shared<std::vector<std::string>>();
+            }
+            bindings.materials.push_back({geometry, &node, instances.uvNames, instances.uniformSlot});
+        }
+        return true;
+    }
+
+    const auto usdMesh = SdfPrimSpec::New(geometry, "Mesh", SdfSpecifierDef, "Mesh");
+    if (!usdMesh) {
+        error = "could not author mesh at " + geometry->GetPath().GetString();
+        return false;
+    }
+    std::shared_ptr<std::vector<std::string>> uvNames;
     if (node.materials.count) {
-        uvNames = &bindings.materials.emplace_back(usdMesh, &node, std::vector<std::string>{}).uvNames;
+        uvNames = std::make_shared<std::vector<std::string>>();
+        bindings.materials.push_back({usdMesh, &node, uvNames, {}});
     }
     if ((!bindings.nodePaths.empty() && mesh.skin_deformers.count)
-        || (bindings.blendShapes && mesh.blend_deformers.count)) {
+        || (bindings.options.blendShapes && mesh.blend_deformers.count)) {
         bindings.deformations.push_back({usdMesh, &node, {}});
     }
-    return AuthorNormals(usdMesh, mesh, budget, error) && AuthorUVSets(usdMesh, mesh, budget, uvNames, error);
+    return AuthorMeshData(usdMesh, mesh, budget, uvNames.get(), error);
+}
+
+bool AuthorInstances(const SdfPrimSpecHandle& root, const ufbx_scene& scene,
+    const std::map<std::uint32_t, MeshInstances>& instances, MeshBudget& budget, std::string& error)
+{
+    if (instances.empty()) {
+        return true;
+    }
+    const auto layer = root->GetLayer();
+    std::string name = "MeshPrototypes";
+    for (std::size_t suffix = 1; layer->GetPrimAtPath(root->GetPath().AppendChild(TfToken(name))); ++suffix) {
+        name = "MeshPrototypes_" + std::to_string(suffix);
+    }
+    const auto scope = SdfPrimSpec::New(root, name, SdfSpecifierClass, "Scope");
+    if (!scope) {
+        error = "could not author the mesh prototype scope";
+        return false;
+    }
+    for (const auto& [id, group] : instances) {
+        if (group.geometries.empty()) {
+            continue;
+        }
+        const auto prototype =
+            SdfPrimSpec::New(scope, "Mesh_" + std::to_string(id), SdfSpecifierDef, "Xform");
+        const auto mesh =
+            prototype ? SdfPrimSpec::New(prototype, "Mesh", SdfSpecifierDef, "Mesh") : SdfPrimSpecHandle{};
+        if (!mesh) {
+            error = "could not author the shared mesh at " + group.geometries.front()->GetPath().GetString();
+            return false;
+        }
+        if (!AuthorMeshData(mesh, *scene.meshes.data[id], budget, group.uvNames.get(), error)) {
+            return false;
+        }
+        for (const auto& geometry : group.geometries) {
+            geometry->GetReferenceList().GetExplicitItems().push_back(SdfReference({}, prototype->GetPath()));
+            geometry->SetInstanceable(true);
+        }
+    }
+    return true;
 }
 
 bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget& budget,
@@ -390,6 +496,34 @@ bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
     std::unordered_map<std::string, unsigned> suffixes;
     if (node.mesh) {
         usedNames.insert("Geometry");
+    }
+    if (bindings.options.cameras && node.camera) {
+        const auto camera = AuthorCamera(prim, node, error);
+        if (!camera) {
+            return false;
+        }
+        auto* track = nodeSamples
+            ? &bindings.optics.emplace_back(OpticsTrack{node.typed_id, GetCameraTransform, {}}).samples
+            : nullptr;
+        if (!SetTransform(camera, GetCameraTransform(node), track)) {
+            error = "could not author the camera transform at " + path.GetString();
+            return false;
+        }
+        usedNames.insert("Camera");
+    }
+    if (bindings.options.lights && node.light && node.light->type != UFBX_LIGHT_VOLUME) {
+        const auto light = AuthorLight(prim, node, error);
+        if (!light) {
+            return false;
+        }
+        auto* track = nodeSamples
+            ? &bindings.optics.emplace_back(OpticsTrack{node.typed_id, GetLightTransform, {}}).samples
+            : nullptr;
+        if (!SetTransform(light, GetLightTransform(node), track)) {
+            error = "could not author the light transform at " + path.GetString();
+            return false;
+        }
+        usedNames.insert("Light");
     }
     for (const auto* child : node.children) {
         if (child->name.length > 1024) {
@@ -436,7 +570,7 @@ bool AuthorTransformSample(const SdfLayerRefPtr& layer, TransformSamples& sample
 }
 
 bool AuthorAnimation(const SdfLayerRefPtr& layer, const ufbx_scene& scene, const Animation& animation,
-    const std::vector<double>& seconds, std::vector<NodeSamples>& samples,
+    const std::vector<double>& seconds, std::vector<NodeSamples>& samples, std::vector<OpticsTrack>& optics,
     std::vector<SkeletonTrack>& skeletons, std::vector<BlendShapeTrack>& blendShapes, std::string& error)
 {
     std::vector<double> timeCodes;
@@ -464,6 +598,16 @@ bool AuthorAnimation(const SdfLayerRefPtr& layer, const ufbx_scene& scene, const
         }
         for (auto& blendShape : blendShapes) {
             if (!AuthorBlendShapeSample(layer, *evaluated, blendShape, timeCodes, i, budget, error)) {
+                return false;
+            }
+        }
+        for (auto& track : optics) {
+            const auto transform = track.getTransform(*evaluated->nodes.data[track.nodeId]);
+            if (!IsFinite(transform)) {
+                error = "non-finite FBX optical transform at " + track.samples.path.GetString();
+                return false;
+            }
+            if (!AuthorTransformSample(layer, track.samples, transform, timeCodes, i, budget, error)) {
                 return false;
             }
         }
@@ -499,14 +643,19 @@ bool AuthorAnimation(const SdfLayerRefPtr& layer, const ufbx_scene& scene, const
     return true;
 }
 
-void WarnAboutOmissions(const ufbx_scene& scene, const std::string& source)
+void WarnAboutOmissions(const ufbx_scene& scene, const ImportOptions& options, const std::string& source)
 {
     std::vector<std::string> omitted;
     if (scene.cache_deformers.count) {
         omitted.emplace_back("geometry caches");
     }
-    if (scene.cameras.count || scene.lights.count) {
-        omitted.emplace_back("camera or light attributes");
+    if (options.lights && std::any_of(scene.lights.begin(), scene.lights.end(), [](const ufbx_light* light) {
+            return light->type == UFBX_LIGHT_VOLUME;
+        })) {
+        omitted.emplace_back("volume lights");
+    }
+    if (options.cameras && (scene.camera_switchers.count || scene.stereo_cameras.count)) {
+        omitted.emplace_back("camera switchers or stereo rig relationships");
     }
     if (std::any_of(scene.meshes.begin(), scene.meshes.end(),
             [](const ufbx_mesh* mesh) { return mesh->color_sets.count != 0; })) {
@@ -550,8 +699,10 @@ SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const ImportOptions& options
             return {};
         }
         MeshBudget budget;
-        SceneBindings bindings;
-        bindings.blendShapes = options.blendShapes;
+        SceneBindings bindings{options};
+        if (options.instancing) {
+            FindInstances(scene, bindings.instances);
+        }
         if (options.skinning && scene.skin_deformers.count) {
             bindings.nodePaths.resize(scene.nodes.count);
         }
@@ -568,6 +719,7 @@ SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const ImportOptions& options
             return {};
         }
         if (!AuthorNode(root, *scene.root_node, budget, bindings, samples, error)
+            || !AuthorInstances(root, scene, bindings.instances, budget, error)
             || !AuthorMaterials(root, bindings.materials, source, error)
             || (!bindings.nodePaths.empty()
                 && !AuthorSkins(root, scene, bindings.deformations, bindings.nodePaths, source,
@@ -575,8 +727,8 @@ SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const ImportOptions& options
             || (options.blendShapes
                 && !AuthorBlendShapes(root, bindings.deformations, seconds.size(), blendShapes, error))
             || (animation.stack
-                && !AuthorAnimation(
-                    layer, scene, animation, seconds, samples, skeletons, blendShapes, error))) {
+                && !AuthorAnimation(layer, scene, animation, seconds, samples, bindings.optics, skeletons,
+                    blendShapes, error))) {
             return {};
         }
     }
@@ -585,7 +737,7 @@ SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const ImportOptions& options
         return {};
     }
     if (!metadataOnly) {
-        WarnAboutOmissions(scene, source);
+        WarnAboutOmissions(scene, options, source);
     }
     return layer;
 }
