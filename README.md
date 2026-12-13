@@ -1,6 +1,6 @@
 # OpenUSD FBX Plugins
 
-Open FBX as a read-only OpenUSD layer using ufbx. The importer maps static node transforms, polygon meshes, normals, UV sets, and Preview Surface materials to standard USD schemas. Geometry binds to shared materials under `/Root/Materials`, with texture graphs under each material's `preview` NodeGraph. It supports editing through USD references, payloads, and overrides. [Materials and textures](docs/design/MATERIALS.md)
+Open FBX as a read-only OpenUSD layer using ufbx. The importer maps node transforms, transform animation, polygon meshes, normals, UV sets, and Preview Surface materials to standard USD schemas. Geometry binds to shared materials under `/Root/Materials`, with texture graphs under each material's `preview` NodeGraph. It supports editing through USD references, payloads, and overrides. [Materials and textures](docs/design/MATERIALS.md)
 
 ## Build and install
 
@@ -24,6 +24,18 @@ print(stage.GetDefaultPrim().GetPath())  # /Root
 
 ```sh
 usdcat tests/fixtures/triangle.fbx -o triangle.usda
+```
+
+Animated FBX files select the first take by default. Use Sdf file format arguments to select a take or sampling rate. [Animation options and timing](docs/design/FBX_SEMANTICS.md#animation)
+
+```python
+from pxr import Sdf, Usd
+
+asset = Sdf.Layer.CreateIdentifier(
+    "tests/fixtures/animation.fbx", {"animationStack": "Turn Left", "sampleRate": "16"}
+)
+stage = Usd.Stage.Open(asset)
+print(stage.GetStartTimeCode(), stage.GetEndTimeCode())  # -3.75 0.0
 ```
 
 With an OpenStrata CY2026 `usd` runtime for OpenUSD 26.08 installed, use `ost build` and `ost test` at the workspace root, or `ost plugin build plugins/usdFbxFileFormat` for a staged plugin bundle.

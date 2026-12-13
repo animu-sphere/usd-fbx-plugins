@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -59,11 +60,12 @@ void WriteFile(const fs::path& path, const std::string& contents)
     Check(static_cast<bool>(output), "could not write test input");
 }
 
-GfVec3d WorldPosition(const UsdStageRefPtr& stage, const SdfPath& path, const GfVec3d& local = GfVec3d(0))
+GfVec3d WorldPosition(const UsdStageRefPtr& stage, const SdfPath& path, const GfVec3d& local = GfVec3d(0),
+    UsdTimeCode time = UsdTimeCode::Default())
 {
     const auto prim = stage->GetPrimAtPath(path);
     Check(static_cast<bool>(prim), path.GetText());
-    return UsdGeomXformCache().GetLocalToWorldTransform(prim).Transform(local);
+    return UsdGeomXformCache(time).GetLocalToWorldTransform(prim).Transform(local);
 }
 
 void CheckTriangle(const UsdStageRefPtr& stage)
@@ -190,7 +192,8 @@ void CheckStaticFixture(const std::string& fixture)
 }
 
 void CheckInvalidScene(const fs::path& scratch, const std::string& fixture, const std::string& original,
-    const std::string& replacement, const std::string& diagnostic)
+    const std::string& replacement, const std::string& diagnostic,
+    const SdfLayer::FileFormatArguments& args = {})
 {
     auto invalid = fixture;
     const auto marker = invalid.find(original);
@@ -199,7 +202,7 @@ void CheckInvalidScene(const fs::path& scratch, const std::string& fixture, cons
     const auto path = scratch / "invalid-scene.fbx";
     WriteFile(path, invalid);
     const TfErrorMark mark;
-    const auto layer = SdfLayer::FindOrOpen(path.string());
+    const auto layer = SdfLayer::FindOrOpen(path.string(), args);
     const bool diagnosed = std::any_of(mark.begin(), mark.end(),
         [&](const TfError& error) { return error.GetCommentary().find(diagnostic) != std::string::npos; });
     mark.Clear();
@@ -253,6 +256,150 @@ void CheckReload(const fs::path& fixture, const fs::path& scratch)
     mark.Clear();
     Check(GfIsClose(WorldPosition(stage, SdfPath("/Root/Triangle")), {2, 0, 0}, 1e-9),
         "invalid reload keeps the previous layer");
+    fs::remove(path);
+}
+
+void CheckAnimationSamples(
+    const UsdStageRefPtr& stage, const SdfPath& path, const std::vector<double>& expected)
+{
+    const auto prim = stage->GetPrimAtPath(path);
+    std::vector<double> samples;
+    Check(prim && prim.GetAttribute(TfToken("xformOp:transform")).GetTimeSamples(&samples)
+            && std::equal(samples.begin(), samples.end(), expected.begin(), expected.end(),
+                [](double actual, double wanted) { return GfIsClose(actual, wanted, 1e-9); }),
+        "transform sample times");
+}
+
+void CheckTravelAnimation(const UsdStageRefPtr& stage)
+{
+    Check(stage && stage->HasAuthoredTimeCodeRange() && stage->GetStartTimeCode() == 7.5
+            && stage->GetEndTimeCode() == 11.25 && stage->GetFramesPerSecond() == 30
+            && stage->GetTimeCodesPerSecond() == 30,
+        "source frame rate and nonzero fractional playback range");
+    const SdfPath mover("/Root/Mover");
+    const auto geometry = mover.AppendChild(TfToken("Geometry"));
+    const auto compensated = mover.AppendChild(TfToken("Compensated"));
+    const auto regular = mover.AppendChild(TfToken("Regular"));
+    const std::vector<double> expected{7.5, 8.5, 9.5, 10.5, 11.25};
+    CheckAnimationSamples(stage, mover, expected);
+    CheckAnimationSamples(stage, geometry, expected);
+    CheckAnimationSamples(stage, compensated, expected);
+    CheckAnimationSamples(stage, regular, {});
+    CheckAnimationSamples(stage, SdfPath("/Root"), {});
+    Check(GfIsClose(WorldPosition(stage, mover), {1, 0, 0}, 1e-9), "static default transform");
+    Check(GfIsClose(WorldPosition(stage, mover, {0, 0, 0}, 8.5), {1.4, 0, 0}, 1e-9),
+        "source centimeters and animated translation");
+    // At the stop time the parent has scale 2.5 along X and translates by 250 cm.
+    // The 80 cm geometry offset inherits scale, while the compensated child's own X basis does not.
+    Check(GfIsClose(WorldPosition(stage, geometry, {0, 0, 0}, 11.25), {4.5, 0, 0}, 1e-9),
+        "animated geometric translation");
+    Check(GfIsClose(WorldPosition(stage, compensated, {100, 0, 0}, 11.25), {6, 1, 0}, 1e-9),
+        "animated scale compensation and geometric transform isolation");
+    Check(GfIsClose(WorldPosition(stage, regular, {100, 0, 0}, 11.25), {7.5, 1, 0}, 1e-9),
+        "standard animated parent composition");
+}
+
+void CheckAnimation(const fs::path& fixture, const fs::path& scratch)
+{
+    const auto file = fixture.string();
+    const auto stage = UsdStage::Open(file);
+    CheckTravelAnimation(stage);
+    const auto metadata = SdfLayer::OpenAsAnonymous(file, true);
+    Check(metadata && metadata->GetRootPrims().empty() && metadata->GetDefaultPrim() == TfToken("Root")
+            && metadata->GetStartTimeCode() == 7.5 && metadata->GetEndTimeCode() == 11.25
+            && metadata->GetTimeCodesPerSecond() == 30 && metadata->GetFramesPerSecond() == 30,
+        "metadata-only animation timing");
+
+    const SdfPath mover("/Root/Mover");
+    const auto travel = UsdStage::Open(
+        SdfLayer::CreateIdentifier(file, {{"sampleRate", "20"}, {"animationStack", "Travel"}}));
+    Check(travel && travel->GetTimeCodesPerSecond() == 30 && travel->GetStartTimeCode() == 7.5
+            && travel->GetEndTimeCode() == 11.25 && travel->GetRootLayer() != stage->GetRootLayer(),
+        "custom sampling preserves timing and has distinct layer identity");
+    CheckAnimationSamples(travel, mover, {7.5, 9, 10.5, 11.25});
+    Check(GfIsClose(WorldPosition(travel, mover, {0, 0, 0}, 9), {1.6, 0, 0}, 1e-9),
+        "custom sample evaluates the corresponding source time");
+
+    const auto turnId =
+        SdfLayer::CreateIdentifier(file, {{"animationStack", "Turn Left"}, {"sampleRate", "16"}});
+    const auto turn = UsdStage::Open(turnId);
+    Check(turn && turn->GetStartTimeCode() == -3.75 && turn->GetEndTimeCode() == 0
+            && turn->GetRootLayer() != travel->GetRootLayer(),
+        "named take with negative start");
+    CheckAnimationSamples(turn, mover, {-3.75, -1.875, 0});
+    const double diagonal = std::sqrt(0.5);
+    Check(GfIsClose(WorldPosition(turn, mover, {100, 0, 0}, -1.875), {1 + diagonal, 0, -diagonal}, 1e-9),
+        "rotation evaluated at subframe");
+
+    const auto disabled = UsdStage::Open(SdfLayer::CreateIdentifier(file, {{"animation", "false"}}));
+    Check(disabled && !disabled->HasAuthoredTimeCodeRange()
+            && !disabled->GetRootLayer()->HasTimeCodesPerSecond(),
+        "static import of an animated asset");
+    CheckAnimationSamples(disabled, mover, {});
+    Check(GfIsClose(WorldPosition(disabled, mover, {100, 0, 0}, 11.25), {2, 0, 0}, 1e-9),
+        "animation opt-out keeps the source pose");
+
+    const auto host = UsdStage::CreateInMemory();
+    host->SetTimeCodesPerSecond(24);
+    const auto reference = host->OverridePrim(SdfPath("/Reference"));
+    const auto payload = host->OverridePrim(SdfPath("/Payload"));
+    Check(reference.GetReferences().AddReference(turnId, SdfPath(), SdfLayerOffset(10, 2)),
+        "named animation reference with offset and scale");
+    Check(payload.GetPayloads().AddPayload(file), "default animation payload");
+    CheckAnimationSamples(host, SdfPath("/Reference/Mover"), {4, 7, 10});
+    Check(GfIsClose(WorldPosition(host, SdfPath("/Reference/Mover"), {100, 0, 0}, 7),
+              {1 + diagonal, 0, -diagonal}, 1e-9),
+        "referenced samples follow USD time-code units and layer offset");
+    Check(GfIsClose(WorldPosition(host, SdfPath("/Payload/Mover"), {0, 0, 0}, 9), {2.5, 0, 0}, 1e-9)
+            && !host->HasAuthoredTimeCodeRange(),
+        "payload samples retime into the host with its own playback range");
+
+    const auto exported = scratch / "animation-export.usda";
+    Check(stage->GetRootLayer()->Export(exported.string()), "animated USDA export");
+    CheckTravelAnimation(UsdStage::Open(exported.string()));
+    fs::remove(exported);
+
+    const std::array<SdfLayer::FileFormatArguments, 5> invalidArgs{
+        {{{"animation", "yes"}}, {{"animationStack", "Missing"}}, {{"sampleRate", "0"}},
+            {{"sampleRate", "30fps"}}, {{"sampleRate", "1000000"}}}};
+    for (const auto& args : invalidArgs) {
+        const TfErrorMark mark;
+        Check(!SdfLayer::FindOrOpen(file, args) && !mark.IsClean(), "invalid animation option is diagnosed");
+        mark.Clear();
+    }
+
+    const auto contents = ReadFile(fixture);
+    CheckInvalidScene(scratch, contents, "AnimStack::Turn Left", "AnimStack::Travel",
+        "ambiguous animation stack", {{"animationStack", "Travel"}});
+    CheckInvalidScene(scratch, contents, "17319809250", "0", "invalid animation stack time range");
+    CheckInvalidScene(scratch, contents, "a: 1,2.5", "a: 1,0", "at time code 11.250000");
+
+    const auto path = scratch / "animation-reload.fbx";
+    WriteFile(path, contents);
+    const auto reloaded =
+        UsdStage::Open(SdfLayer::CreateIdentifier(path.string(), {{"animationStack", "Travel"}}));
+    CheckTravelAnimation(reloaded);
+    auto unbounded = contents;
+    const auto stop = unbounded.find("17319809250");
+    const auto start = unbounded.find("11546539500");
+    const auto values = unbounded.find("a: 100,250");
+    Check(start != std::string::npos && stop != std::string::npos && values != std::string::npos,
+        "animation reload fixture markers");
+    unbounded.replace(values, 10, "a: 100,280");
+    unbounded.replace(stop, 11, "0");
+    unbounded.replace(start, 11, "0");
+    WriteFile(path, unbounded);
+    Check(reloaded->GetRootLayer()->Reload(true), "animation reload with key-derived range");
+    Check(reloaded->GetStartTimeCode() == 7.5 && reloaded->GetEndTimeCode() == 11.25
+            && GfIsClose(WorldPosition(reloaded, mover, {0, 0, 0}, 11.25), {2.8, 0, 0}, 1e-9),
+        "key-derived range and reevaluated transform after reload");
+    WriteFile(path, "truncated input");
+    const TfErrorMark mark;
+    Check(!reloaded->GetRootLayer()->Reload(true) && !mark.IsClean(),
+        "invalid animated reload reports failure");
+    mark.Clear();
+    Check(GfIsClose(WorldPosition(reloaded, mover, {0, 0, 0}, 11.25), {2.8, 0, 0}, 1e-9),
+        "failed reload preserves previous animation");
     fs::remove(path);
 }
 
@@ -515,7 +662,7 @@ int main(int argc, char** argv)
                 "FBX export is refused");
             Check(!SdfLayer::FindOrOpen(invalid) && !mark.IsClean(), "invalid FBX is diagnosed");
             mark.Clear();
-            Check(!SdfLayer::FindOrOpen(fixture.string(), {{"sampleRate", "60"}}) && !mark.IsClean(),
+            Check(!SdfLayer::FindOrOpen(fixture.string(), {{"skinning", "true"}}) && !mark.IsClean(),
                 "unimplemented argument is diagnosed");
             mark.Clear();
         }
@@ -535,6 +682,7 @@ int main(int argc, char** argv)
             "metadata-only read");
         CheckComposition(fixture.string());
         CheckReload(fixture, scratch);
+        CheckAnimation(fixtures / "animation.fbx", scratch);
         CheckLookDevelopment(fixtures, scratch);
         const auto staticScene = fixtures / "static-scene.fbx";
         CheckStaticFixture(staticScene.string());

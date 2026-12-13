@@ -19,6 +19,6 @@ struct SceneDeleter {
 
 using Scene = std::unique_ptr<ufbx_scene, SceneDeleter>;
 
-Scene LoadScene(std::span<const char> bytes, SceneContent content, std::string& error);
+Scene LoadScene(std::span<const char> bytes, SceneContent content, std::string& error, bool loadAnimation);
 
 } // namespace fbx

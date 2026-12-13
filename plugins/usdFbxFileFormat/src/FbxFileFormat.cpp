@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+#include "Animation.h"
 #include "AuthorScene.h"
 #include "ReadAssetScene.h"
 
@@ -6,6 +7,10 @@
 #include <pxr/base/tf/registryManager.h>
 #include <pxr/usd/ar/resolver.h>
 #include <pxr/usd/sdf/fileFormat.h>
+
+#include <cmath>
+#include <locale>
+#include <sstream>
 
 PXR_NAMESPACE_OPEN_SCOPE
 
@@ -23,18 +28,38 @@ public:
 
     bool Read(SdfLayer* layer, const std::string& resolvedPath, bool metadataOnly) const override
     {
+        fbx::AnimationOptions options;
         for (const auto& [key, value] : layer->GetFileFormatArguments()) {
-            if (key != "target" || value != GetTarget().GetString()) {
-                TF_RUNTIME_ERROR(
-                    "FBX '%s' has unsupported file format argument '%s'", resolvedPath.c_str(), key.c_str());
+            if (key == "target" && value == GetTarget().GetString()) {
+                continue;
+            }
+            if (key == "animation" && (value == "true" || value == "false")) {
+                options.enabled = value == "true";
+            } else if (key == "animationStack" && !value.empty()) {
+                options.stack = value;
+            } else if (key == "sampleRate" && value == "source") {
+                options.sampleRate = 0.0;
+            } else if (key == "sampleRate") {
+                std::istringstream rate(value);
+                rate.imbue(std::locale::classic());
+                if (!(rate >> std::noskipws >> options.sampleRate) || !rate.eof()
+                    || !std::isfinite(options.sampleRate) || options.sampleRate <= 0.0) {
+                    TF_RUNTIME_ERROR(
+                        "FBX '%s' requires a positive sampleRate or 'source'", resolvedPath.c_str());
+                    return false;
+                }
+            } else {
+                TF_RUNTIME_ERROR("FBX '%s' has an unknown or invalid file format argument '%s'",
+                    resolvedPath.c_str(), key.c_str());
                 return false;
             }
         }
 
         std::string error;
         const auto content = metadataOnly ? fbx::SceneContent::Metadata : fbx::SceneContent::Full;
-        const auto scene = fbx::ReadAssetScene(ArResolvedPath(resolvedPath), content, error);
-        const auto converted = scene ? fbx::AuthorScene(*scene, resolvedPath, metadataOnly, error) : nullptr;
+        const auto scene = fbx::ReadAssetScene(ArResolvedPath(resolvedPath), content, error, options.enabled);
+        const auto converted =
+            scene ? fbx::AuthorScene(*scene, options, resolvedPath, metadataOnly, error) : nullptr;
         if (!converted) {
             TF_RUNTIME_ERROR("Could not read FBX '%s': %s", resolvedPath.c_str(), error.c_str());
             return false;

@@ -7,6 +7,7 @@
 
 namespace fbx {
 
-Scene ReadAssetScene(const PXR_NS::ArResolvedPath& path, SceneContent content, std::string& error);
+Scene ReadAssetScene(
+    const PXR_NS::ArResolvedPath& path, SceneContent content, std::string& error, bool loadAnimation = false);
 
 } // namespace fbx

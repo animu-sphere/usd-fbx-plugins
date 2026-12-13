@@ -79,7 +79,7 @@ Use `libs/` for the core and authoring components, `plugins/` for OpenUSD plugin
 | Materials and textures | UsdShadeMaterial and shader networks | Document approximations of DCC-specific appearances. |
 | Skeleton and skin | UsdSkelSkeleton, SkelRoot, and BindingAPI | Align bind, rest, and geometry bind transforms. |
 | Blend shapes | UsdSkelBlendShape | Validate in-betweens and multiple targets. |
-| Animation stack | UsdSkelAnimation and time samples | Define stack selection and time range. |
+| Animation stack | Xform time samples and UsdSkelAnimation | v0.3.0 defines stack selection and time ranges for Xforms. |
 | Camera | UsdGeomCamera | Convert space and camera parameters. |
 | Light | UsdLux | Account for differences in light quantities and units. |
 | Instance | Internal reference and instanceable prim | Verify that instances can share the content. |
@@ -122,7 +122,9 @@ Evaluate package-relative identifiers such as `character.fbx[textures/body.png]`
 
 Define portable USD distribution separately. Embedded texture references may require the FBX resolver after conversion. Verify explicit media materialization when distributing standalone USD.
 
-## 11. Proposed format arguments
+## 11. Format arguments
+
+v0.3.0 implements the three animation arguments. The other entries describe proposals for later milestones. [Animation options and timing](design/FBX_SEMANTICS.md#animation)
 
 | Argument | Proposed default | Purpose |
 |---|---|---|
