@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <pxr/base/gf/frustum.h>
+#include <pxr/base/plug/plugin.h>
 #include <pxr/base/plug/registry.h>
 #include <pxr/base/tf/errorMark.h>
 #include <pxr/usd/ar/asset.h>
@@ -1124,7 +1125,7 @@ void CheckLookDevelopment(const fs::path& fixtures, const fs::path& scratch)
 int main(int argc, char** argv)
 {
     try {
-        Check(argc == 4, "expected fixtures, resolver and scratch directories");
+        Check(argc == 5, "expected fixtures, resolver and scratch directories and the plugin library");
         const fs::path fixtures(argv[1]);
         const fs::path scratch(argv[3]);
         const auto fixture = fixtures / "triangle.fbx";
@@ -1135,6 +1136,8 @@ int main(int argc, char** argv)
         Check(format && format->GetFormatId() == TfToken("openstrata-fbx")
                 && format->GetTarget() == TfToken("usd"),
             "plugin discovery");
+        const auto plugin = PlugRegistry::GetInstance().GetPluginWithName("usdFbxFileFormat");
+        Check(plugin && fs::equivalent(plugin->GetPath(), argv[4]), "plugin library path");
         Check(format->SupportsReading() && !format->SupportsWriting() && !format->SupportsEditing(),
             "read-only registry capabilities");
         Check(format->CanRead(fixture.string()) && !format->CanRead(invalid), "CanRead");

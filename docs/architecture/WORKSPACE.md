@@ -2,16 +2,42 @@
 
 | Component | Responsibility |
 |---|---|
+| `third_party/ufbx` | Build the vendored FBX parser as a C99 static library. |
 | `libs/fbxCore` | Own the parsed scene, configure the vendored parser, and evaluate animation independently of USD. |
 | `libs/fbxUsdAuthoring` | Author a temporary layer with standard USD schemas from the evaluated FBX scene. |
 | `plugins/usdFbxFileFormat` | Register the file format and package resolver, acquire the ArAsset, validate arguments, and publish complete layer data. |
 | `tests` | Exercise the public USD entry points with project-authored fixtures and a memory-backed test resolver. |
 
-The two libraries link statically into the plugin. The install tree contains the plugin, registration resources, manifest, and licenses. ufbx headers and symbols are internal to the build.
+```text
+usdFbxFileFormat  (SHARED)
+├── Fbx::UsdAuthoring  (fbxUsdAuthoring, STATIC)
+│   ├── Fbx::Core  (fbxCore, STATIC)
+│   ├── Fbx::OpenUSD  (fbxOpenUSD, INTERFACE)
+│   └── Fbx::ufbx  (fbxUfbx, STATIC)
+├── Fbx::Core
+│   └── Fbx::ufbx
+├── Fbx::ufbx
+└── Fbx::OpenUSD
+```
+
+The three static libraries and the OpenUSD wrapper targets are internal to the build. The OpenUSD wrapper uses a monolithic SDK when it exports `usd_m` or `usd_ms`, in that order, and otherwise links the required component targets. `Fbx::OpenUSDImaging` enables image decoding tests when the SDK exports `hio`.
 
 ## Build and runtime
 
-The workspace and standalone bundle use the same CMake targets. The workspace builds the CTest suite by default. The standalone bundle resolves its libraries and vendored source from the repository checkout. Generated `plugInfo.json` is written to `plugin/resources/usdFbxFileFormat/` in the build and install trees, with the shared library in `lib/`.
+The repository root is the workspace CMake entry point. It builds the CTest suite by default and accepts `-DBUILD_TESTING=OFF` for a plugin-only build. `fbx.clean_install` exercises the workspace install tree. `fbx.standalone_install` configures and builds from the plugin directory in a fresh build tree, then runs the same import suite against the installed plugin.
+
+Use `plugins/usdFbxFileFormat` as the CMake source directory for a standalone build. CMake resolves the shared target definitions and vendored ufbx sources from the repository checkout. This entry point builds without CTest. Both entry points use `VERSION` for the project and plugin versions and reconfigure when it changes. Configure and build work offline with an installed SDK.
+
+```sh
+cmake -S plugins/usdFbxFileFormat -B build/standalone-release \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/path/to/openusd
+cmake --build build/standalone-release --config Release
+cmake --install build/standalone-release --config Release --prefix /path/to/install
+```
+
+The build and install trees place `plugInfo.json` in `plugin/resources/usdFbxFileFormat/` and the plugin library in `lib/` on every platform, including the Windows DLL. The install also includes `openstrata.plugin.yaml` at the prefix root and the project and ufbx licenses in both the plugin resource tree and `share/licenses/usd-fbx-plugins/`.
+
+Use a separate build directory per configuration with multi-config generators. Debug and Release share the fixed output paths within a build directory, so one build can overwrite the other's plugin and test resolver. On macOS, the USD-facing C++ targets use default visibility so OpenUSD can match `VtValue` RTTI during USDC export. The plugin's linker option keeps its symbols private.
 
 The OpenStrata manifest targets CY2026, the `usd` profile, and OpenUSD 26.08 with the runtime's C++ ABI. The configuration follows the workspace and runtime conventions in usd-gltf-plugins at commit `419966567e422cc85408c2c902b23e849a7e110f`. The CI generator is pinned to OpenStrata 0.23.20. [usd-gltf-plugins workspace](https://github.com/animu-sphere/usd-gltf-plugins/blob/419966567e422cc85408c2c902b23e849a7e110f/docs/architecture/WORKSPACE.md) · [OpenStrata 0.23.20](https://github.com/animu-sphere/open-strata/releases/tag/v0.23.20)
 

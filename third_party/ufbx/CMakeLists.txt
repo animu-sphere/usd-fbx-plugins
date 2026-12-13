@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+add_library(fbxUfbx STATIC ufbx.c)
+add_library(Fbx::ufbx ALIAS fbxUfbx)
+target_include_directories(fbxUfbx PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(fbxUfbx PRIVATE c_std_99)
+target_compile_definitions(fbxUfbx PRIVATE UFBX_NO_FORMAT_OBJ)
+if(UNIX)
+    target_link_libraries(fbxUfbx PRIVATE m)
+endif()
+set_target_properties(fbxUfbx PROPERTIES POSITION_INDEPENDENT_CODE ON)
+fbx_set_internal_visibility(fbxUfbx)
