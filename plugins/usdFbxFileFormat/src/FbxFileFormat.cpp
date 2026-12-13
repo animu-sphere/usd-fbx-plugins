@@ -52,6 +52,12 @@ public:
                 options.skinning = value == "true";
             } else if (key == "blendShapes" && (value == "true" || value == "false")) {
                 options.blendShapes = value == "true";
+            } else if (key == "cameras" && (value == "true" || value == "false")) {
+                options.cameras = value == "true";
+            } else if (key == "lights" && (value == "true" || value == "false")) {
+                options.lights = value == "true";
+            } else if (key == "instancing" && (value == "true" || value == "false")) {
+                options.instancing = value == "true";
             } else {
                 TF_RUNTIME_ERROR("FBX '%s' has an unknown or invalid file format argument '%s'",
                     resolvedPath.c_str(), key.c_str());

@@ -417,23 +417,32 @@ bool AuthorMaterials(const SdfPrimSpecHandle& root, const std::vector<MeshMateri
     SdfPrimSpecHandle scope;
     VtValue bindingMetadata;
     std::map<uint32_t, MaterialNetworks> materials;
+    std::unordered_map<const std::vector<std::string>*, UVLookup> sharedUVLookups;
     std::size_t remainingMaterials = MaxMaterialPrims;
     std::size_t remainingSubsets = MaxMaterialSubsets;
     for (const auto& binding : bindings) {
         const auto& node = *binding.node;
         const auto& mesh = *node.mesh;
-        const auto& meshPath = binding.mesh->GetPath();
+        const auto& meshPath = binding.prim->GetPath();
         if (mesh.face_material.count && mesh.face_material.count != mesh.faces.count) {
             error = "invalid face material count at " + meshPath.GetString();
             return false;
         }
         std::map<uint32_t, VtIntArray> facesByMaterial;
         std::size_t assigned = 0;
-        for (std::size_t i = 0; i < mesh.faces.count; ++i) {
-            const uint32_t slot = mesh.face_material.count ? mesh.face_material.data[i] : 0;
-            if (slot < node.materials.count && node.materials.data[slot]) {
-                facesByMaterial[slot].push_back(static_cast<int>(i));
-                ++assigned;
+        if (binding.uniformSlot) {
+            const auto slot = *binding.uniformSlot;
+            if (mesh.faces.count && slot < node.materials.count && node.materials.data[slot]) {
+                facesByMaterial.try_emplace(slot);
+                assigned = mesh.faces.count;
+            }
+        } else {
+            for (std::size_t i = 0; i < mesh.faces.count; ++i) {
+                const uint32_t slot = mesh.face_material.count ? mesh.face_material.data[i] : 0;
+                if (slot < node.materials.count && node.materials.data[slot]) {
+                    facesByMaterial[slot].push_back(static_cast<int>(i));
+                    ++assigned;
+                }
             }
         }
         if (assigned != mesh.faces.count) {
@@ -470,27 +479,31 @@ bool AuthorMaterials(const SdfPrimSpecHandle& root, const std::vector<MeshMateri
             remainingSubsets -= facesByMaterial.size();
             const auto& family =
                 assigned == mesh.faces.count ? UsdGeomTokens->partition : UsdGeomTokens->nonOverlapping;
-            if (!SetAttribute(binding.mesh, TfToken("subsetFamily:materialBind:familyType"),
+            if (!SetAttribute(binding.prim, TfToken("subsetFamily:materialBind:familyType"),
                     SdfValueTypeNames->Token, VtValue(family), SdfVariabilityUniform)) {
                 error = "could not author the material subset family at " + meshPath.GetString();
                 return false;
             }
         }
-        UVLookup uvLookup;
-        for (std::size_t i = 0; i < binding.uvNames.size(); ++i) {
-            uvLookup.try_emplace(View(mesh.uv_sets.data[i].name), binding.uvNames[i]);
+        const auto& uvNames = *binding.uvNames;
+        UVLookup meshUVLookup;
+        auto& uvLookup = binding.uniformSlot ? sharedUVLookups[binding.uvNames.get()] : meshUVLookup;
+        if (uvLookup.empty()) {
+            for (std::size_t i = 0; i < uvNames.size(); ++i) {
+                uvLookup.try_emplace(View(mesh.uv_sets.data[i].name), uvNames[i]);
+            }
         }
-        const auto defaultUV = binding.uvNames.empty() ? std::string_view{} : binding.uvNames.front();
+        const auto defaultUV = uvNames.empty() ? std::string_view{} : uvNames.front();
         for (const auto& [slot, faces] : facesByMaterial) {
             const auto material = GetMaterial(scope, *node.materials.data[slot], uvLookup, defaultUV, source,
                 materials, remainingMaterials, error);
             if (material.IsEmpty()) {
                 return false;
             }
-            auto target = binding.mesh;
+            auto target = binding.prim;
             if (!direct) {
                 target = SdfPrimSpec::New(
-                    binding.mesh, "Material_" + std::to_string(slot), SdfSpecifierDef, "GeomSubset");
+                    binding.prim, "Material_" + std::to_string(slot), SdfSpecifierDef, "GeomSubset");
                 if (!target
                     || !SetAttribute(target, UsdGeomTokens->elementType, SdfValueTypeNames->Token,
                         VtValue(UsdGeomTokens->face), SdfVariabilityUniform)

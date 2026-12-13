@@ -10,6 +10,8 @@ The project-authored ASCII FBX 7.4 fixture `skinning.fbx` uses a three-point mes
 
 The project-authored ASCII FBX 7.4 fixture `blend-shapes.fbx` uses two channels on a three-point mesh, with disjoint primary and in-between point indices and a rotating jaw joint. Numeric expectations come from the fixture's offsets, animated weights, and joint transform. Facial animation checks have run locally on macOS arm64 with OpenUSD 26.08.
 
+The project-authored ASCII FBX 7.4 fixture `scene.fbx` uses centimeters and Z-up. It includes two cameras, five supported light types and shapes, an unsupported volume light, and two models sharing a mesh with distinct transforms and materials. The expected lens and view dimensions, world transforms, and light parameters derive from the fixture values.
+
 An additional local check opens Amazon Lumberyard Bistro v5.2 Exterior, Interior, and Interior Wine with the default animation settings. All three export directly to USDC and reopen in OpenUSD 26.08. The Wine variant exercises a partially mapped UV set. The asset is a manual verification input obtained separately from the project fixtures.
 
 | Capability | Status | Evidence and limits |
@@ -33,8 +35,10 @@ An additional local check opens Amazon Lumberyard Bistro v5.2 Exterior, Interior
 | Node and mesh geometry transform animation | Partial | Selects one take and bakes evaluated matrices. Tests cover fractional and negative time codes, a custom sample rate, static opt-out, scale compensation, layer offsets and frame-rate conversion in composition, metadata-only reads, reload, and USDA export. [Animation options and limits](../design/FBX_SEMANTICS.md#animation) |
 | Skeletal animation and linear skinning | Partial | UsdSkel tests check bind and rest transforms, normalized weights, unweighted points, and deformation under references and payloads and after USDC export. [Character mapping and limits](../design/FBX_SEMANTICS.md#characters) |
 | Blend shapes, in-betweens, and weight animation | Partial | UsdSkel tests check sparse mapping, normal offsets, static and sampled weights, deformation with and without joint skinning, composition, and USDC export. [Blend shape mapping and limits](../design/FBX_SEMANTICS.md#blend-shapes) |
-| Geometry caches and other animated properties | Unsupported | Geometry caches and animation of visibility, materials, and camera properties remain outside current coverage. |
-| Cameras, lights, native instances, and user properties | Unsupported | Scheduled for later scene work. |
+| Perspective and orthographic cameras | Partial | Checks verify view axes, focal length, projection, meter clipping ranges, animation of camera transforms, references, payloads, and USDC export. [Camera mapping and limits](../design/FBX_SEMANTICS.md#cameras-and-lights) |
+| Point, directional, spot, and area lights | Partial | Checks cover standard UsdLux types, emission axes, color and intensity, shadow enablement, and cone shaping. Renderer photometry and volume light mapping remain outside this coverage. [Light mapping and limits](../design/FBX_SEMANTICS.md#cameras-and-lights) |
+| Native mesh instances | Partial | Checks verify shared prototypes, distinct material bindings and transforms, instance proxies, opt-out, references, payloads, and USDC export. Meshes with multiple face slots or deformers stay expanded. [Instancing limits](../design/FBX_SEMANTICS.md#instancing) |
+| Geometry caches, user properties, and other animated properties | Unsupported | Animation of visibility and properties of materials, cameras, and lights remains outside current coverage. |
 | DCC exporter compatibility | Untested | Blender, Maya, 3ds Max, MotionBuilder, Unity, Unreal Engine, and Mixamo need separate evidence. |
 | Interactive viewing and rendering | Partial | `usdview` rendered the Bistro scenes with Storm/Metal on macOS arm64. The tested runtime rendered the geometry with fallback values for DDS textures. |
 | Windows x86_64 and Linux x86_64 | Supported | The workspace tests and the extracted bundle's binary fixture check pass on Windows Server 2022 and Ubuntu 24.04 with [the pinned OpenStrata runtimes](../../openstrata.ci.yaml). |
