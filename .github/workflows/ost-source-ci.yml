@@ -38,6 +38,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - name: workspace-pr-linux
+            lane: pull_request
+            runtime_artifact: sha256:3bf31789daa60ef650df35ab276bd67d0c0ee44a960311f78835cc0962efe261
+            require_openusd: "cy2026/linux/x86_64/gl"
+            require_openusd_version: "26.08"
+            openusd_flags: "--require-openusd cy2026/linux/x86_64/gl --require-openusd-version 26.08"
+            target_trust: local
+            minimum_trust: local
+            require_evidence: all
+            evidence_flags: "--require-sbom --require-provenance"
+            platform: cy2026
+            profile: usd
+            runs_on: ["ubuntu-24.04"]
+            hosted: true
+            runner_profile: linux
+            verify: test
+            intent_flags: ""
+            up_to: 5
+            runtime_remote: "oci://ghcr.io/animu-sphere/openstrata-runtime-cy2026-usd@sha256:8d2d599489ee623044f4360ad3a2b979e2966e6ad2f949e5aa9083570e59cc4f"
+            host_python: "3.13"
+            host_packages_apt: "libx11-dev libxt-dev libxext-dev libgl1-mesa-dev"
+            host_packages_brew: ""
           - name: workspace-pr-macos
             lane: pull_request
             runtime_artifact: sha256:8d1322126b8f3aa4dd1791184603d7e1b4571bd4d6d89dd80bb75bdf5eef397c
@@ -57,6 +79,28 @@ jobs:
             intent_flags: ""
             up_to: 5
             runtime_remote: "oci://ghcr.io/animu-sphere/openstrata-runtime-cy2026-usd@sha256:8486d94286b60cc20b53c926757f1802442569f9d9a7eecdadf2c9895b2efeb6"
+            host_python: "3.13"
+            host_packages_apt: ""
+            host_packages_brew: ""
+          - name: workspace-pr-windows
+            lane: pull_request
+            runtime_artifact: sha256:ebb0c7da509ee14ada19ee5b461de6996aad0024b5c9640f12dde76912e849b5
+            require_openusd: "cy2026/windows/x86_64/gl"
+            require_openusd_version: "26.08"
+            openusd_flags: "--require-openusd cy2026/windows/x86_64/gl --require-openusd-version 26.08"
+            target_trust: local
+            minimum_trust: local
+            require_evidence: all
+            evidence_flags: "--require-sbom --require-provenance"
+            platform: cy2026
+            profile: usd
+            runs_on: ["windows-2022"]
+            hosted: true
+            runner_profile: windows
+            verify: test
+            intent_flags: ""
+            up_to: 5
+            runtime_remote: "oci://ghcr.io/animu-sphere/openstrata-runtime-cy2026-usd@sha256:d3ff79a6f330558c3b9a427a927d340fe3dcab1fe89107faa0ea9f66a104b7bf"
             host_python: "3.13"
             host_packages_apt: ""
             host_packages_brew: ""
@@ -83,6 +127,8 @@ jobs:
           pinned=""
           case "$triple" in
             aarch64-apple-darwin) pinned="dd639c6a8d1b65ca9fabff274810e643189c2c478580fa00162b6e9608c5c13c" ;;
+            x86_64-pc-windows-msvc) pinned="e52df75751b90ef1bcd9c6ec6ef077b11ce2816349567803c558a6b09d26e4e4" ;;
+            x86_64-unknown-linux-musl) pinned="2cfe53bf6077fdd8b7e15ed74a3682acb9677bacfd56adf019fe45e836dff210" ;;
             *) : ;;
           esac
           asset="ost-cli-${triple}.${ext}"
@@ -197,6 +243,37 @@ jobs:
         with:
           path: .ost-ci-home/artifacts
           key: ost-registry-0.23.20-${{ runner.os }}-${{ runner.arch }}-${{ matrix.name }}-${{ matrix.runtime_artifact }}
+      - name: Install the host packages this runtime needs to be consumed
+        if: ${{ matrix.host_packages_apt != '' || matrix.host_packages_brew != '' }}
+        shell: bash
+        env:
+          HOST_PACKAGES_APT: ${{ matrix.host_packages_apt }}
+          HOST_PACKAGES_BREW: ${{ matrix.host_packages_brew }}
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            Linux)
+              packages="$HOST_PACKAGES_APT"
+              if [ -z "$packages" ]; then
+                echo "error: this cell declares host_packages but nothing under 'apt'; a Linux runner installs from the 'apt' list" >&2
+                exit 1
+              fi
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends $packages
+              ;;
+            macOS)
+              packages="$HOST_PACKAGES_BREW"
+              if [ -z "$packages" ]; then
+                echo "error: this cell declares host_packages but nothing under 'brew'; a macOS runner installs from the 'brew' list" >&2
+                exit 1
+              fi
+              brew install $packages
+              ;;
+            *)
+              echo "error: host_packages has no installer for $RUNNER_OS; provision the dependency on the runner image instead" >&2
+              exit 1
+              ;;
+          esac
       - name: Set up host Python for schema tooling
         if: ${{ matrix.hosted && matrix.host_python != '' }}
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -267,6 +344,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - name: workspace-main-linux
+            lane: main
+            runtime_artifact: sha256:3bf31789daa60ef650df35ab276bd67d0c0ee44a960311f78835cc0962efe261
+            require_openusd: "cy2026/linux/x86_64/gl"
+            require_openusd_version: "26.08"
+            openusd_flags: "--require-openusd cy2026/linux/x86_64/gl --require-openusd-version 26.08"
+            target_trust: local
+            minimum_trust: local
+            require_evidence: all
+            evidence_flags: "--require-sbom --require-provenance"
+            platform: cy2026
+            profile: usd
+            runs_on: ["ubuntu-24.04"]
+            hosted: true
+            runner_profile: linux
+            verify: test
+            intent_flags: ""
+            up_to: 5
+            runtime_remote: "oci://ghcr.io/animu-sphere/openstrata-runtime-cy2026-usd@sha256:8d2d599489ee623044f4360ad3a2b979e2966e6ad2f949e5aa9083570e59cc4f"
+            host_python: "3.13"
+            host_packages_apt: "libx11-dev libxt-dev libxext-dev libgl1-mesa-dev"
+            host_packages_brew: ""
           - name: workspace-main-macos
             lane: main
             runtime_artifact: sha256:8d1322126b8f3aa4dd1791184603d7e1b4571bd4d6d89dd80bb75bdf5eef397c
@@ -286,6 +385,28 @@ jobs:
             intent_flags: ""
             up_to: 5
             runtime_remote: "oci://ghcr.io/animu-sphere/openstrata-runtime-cy2026-usd@sha256:8486d94286b60cc20b53c926757f1802442569f9d9a7eecdadf2c9895b2efeb6"
+            host_python: "3.13"
+            host_packages_apt: ""
+            host_packages_brew: ""
+          - name: workspace-main-windows
+            lane: main
+            runtime_artifact: sha256:ebb0c7da509ee14ada19ee5b461de6996aad0024b5c9640f12dde76912e849b5
+            require_openusd: "cy2026/windows/x86_64/gl"
+            require_openusd_version: "26.08"
+            openusd_flags: "--require-openusd cy2026/windows/x86_64/gl --require-openusd-version 26.08"
+            target_trust: local
+            minimum_trust: local
+            require_evidence: all
+            evidence_flags: "--require-sbom --require-provenance"
+            platform: cy2026
+            profile: usd
+            runs_on: ["windows-2022"]
+            hosted: true
+            runner_profile: windows
+            verify: test
+            intent_flags: ""
+            up_to: 5
+            runtime_remote: "oci://ghcr.io/animu-sphere/openstrata-runtime-cy2026-usd@sha256:d3ff79a6f330558c3b9a427a927d340fe3dcab1fe89107faa0ea9f66a104b7bf"
             host_python: "3.13"
             host_packages_apt: ""
             host_packages_brew: ""
@@ -312,6 +433,8 @@ jobs:
           pinned=""
           case "$triple" in
             aarch64-apple-darwin) pinned="dd639c6a8d1b65ca9fabff274810e643189c2c478580fa00162b6e9608c5c13c" ;;
+            x86_64-pc-windows-msvc) pinned="e52df75751b90ef1bcd9c6ec6ef077b11ce2816349567803c558a6b09d26e4e4" ;;
+            x86_64-unknown-linux-musl) pinned="2cfe53bf6077fdd8b7e15ed74a3682acb9677bacfd56adf019fe45e836dff210" ;;
             *) : ;;
           esac
           asset="ost-cli-${triple}.${ext}"
@@ -426,6 +549,37 @@ jobs:
         with:
           path: .ost-ci-home/artifacts
           key: ost-registry-0.23.20-${{ runner.os }}-${{ runner.arch }}-${{ matrix.name }}-${{ matrix.runtime_artifact }}
+      - name: Install the host packages this runtime needs to be consumed
+        if: ${{ matrix.host_packages_apt != '' || matrix.host_packages_brew != '' }}
+        shell: bash
+        env:
+          HOST_PACKAGES_APT: ${{ matrix.host_packages_apt }}
+          HOST_PACKAGES_BREW: ${{ matrix.host_packages_brew }}
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS" in
+            Linux)
+              packages="$HOST_PACKAGES_APT"
+              if [ -z "$packages" ]; then
+                echo "error: this cell declares host_packages but nothing under 'apt'; a Linux runner installs from the 'apt' list" >&2
+                exit 1
+              fi
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends $packages
+              ;;
+            macOS)
+              packages="$HOST_PACKAGES_BREW"
+              if [ -z "$packages" ]; then
+                echo "error: this cell declares host_packages but nothing under 'brew'; a macOS runner installs from the 'brew' list" >&2
+                exit 1
+              fi
+              brew install $packages
+              ;;
+            *)
+              echo "error: host_packages has no installer for $RUNNER_OS; provision the dependency on the runner image instead" >&2
+              exit 1
+              ;;
+          esac
       - name: Set up host Python for schema tooling
         if: ${{ matrix.hosted && matrix.host_python != '' }}
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0

@@ -25,5 +25,5 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' ':!third_party/**' \
+          git ls-files -z -- '*.c' '*.cc' '*.cpp' '*.h' '*.hpp' '*.h.in' ':!third_party/**' \
             | xargs -0 -r clang-format --dry-run --Werror
