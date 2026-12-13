@@ -16,7 +16,7 @@ Scene LoadScene(std::span<const char> bytes, SceneContent content, std::string& 
 {
     ufbx_load_opts options{};
     options.temp_allocator.memory_limit = 256 * 1024 * 1024;
-    options.result_allocator.memory_limit = 256 * 1024 * 1024;
+    options.result_allocator.memory_limit = (content == SceneContent::Full ? 768 : 256) * 1024 * 1024;
     options.node_depth_limit = 128;
     options.ignore_geometry = content != SceneContent::Full;
     options.ignore_embedded = content == SceneContent::Metadata;

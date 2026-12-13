@@ -12,7 +12,7 @@ namespace fbx {
 namespace {
 
 constexpr std::size_t MaxSampleTimes = 10'000;
-constexpr std::size_t MaxEvaluatedItems = 10'000'000;
+constexpr std::size_t MaxEvaluatedItems = 50'000'000;
 
 void GetKeyRange(const ufbx_anim_stack& stack, double& start, double& stop)
 {
@@ -90,7 +90,7 @@ bool GetSampleTimes(
     const auto items = scene.elements.count + scene.connections_src.count;
     if (!std::isfinite(intervals) || intervals >= MaxSampleTimes
         || (intervals + 1) * items > MaxEvaluatedItems) {
-        error = "animation evaluation budget exceeded";
+        error = "animation evaluation budget exceeded; use a lower sampleRate or set animation=false";
         return false;
     }
 

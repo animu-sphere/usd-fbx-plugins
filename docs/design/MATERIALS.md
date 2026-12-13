@@ -35,11 +35,13 @@ Textures select a UV set by its FBX name. An empty or `default` selector uses th
 
 External image paths are anchored to the FBX layer using `./` and forward slashes. FBX relative image paths take precedence over the original export path. The importer excludes absolute paths, URIs, package delimiters, and parent-directory components supplied by the FBX. A missing image retains its authored path and can resolve when placed beside the asset. Image opening is delegated to the active ArResolver and the consumer's image reader.
 
+External DDS textures keep their FBX paths. The viewing runtime needs an image reader for the DDS compression formats used by the asset. In the tested OpenStrata CY2026 macOS runtime, Storm resolved the Bistro DDS paths and used shader fallback values when decoding failed.
+
 ## Embedded images
 
 An embedded PNG or JPEG is authored as `./source.fbx[images/<texture index>.<png or jpg>]` with the extension selected from the image signature. The `UsdFbxPackageResolver` serves the encoded bytes through ArAsset. Import produces no extracted image files. The FBX and its plugin remain dependencies when a USD layer points to this image.
 
-The resolver retains the most recently opened media scene within an Ar resolution cache scope. An open ArAsset keeps its bytes valid beyond the scope. A request outside that scope reads the current source, and an entry whose index or format changed fails to resolve. The same 128 MiB input and ufbx allocator limits apply to the media read. Material authoring is limited to 20,000 material prims and 100,000 subsets per asset.
+The resolver retains the most recently opened media scene within an Ar resolution cache scope. An open ArAsset keeps its bytes valid beyond the scope. A request outside that scope reads the current source, and an entry whose index or format changed fails to resolve. Media reads are limited to 128 MiB of input and 256 MiB each for ufbx temporary and result allocations. Material authoring is limited to 20,000 material prims and 100,000 subsets per asset.
 
 OpenUSD 26.08 dispatches a nested package request to the outer resolver. For an FBX layer inside USDZ, external images adjacent to the layer resolve within the archive. Embedded images in that FBX use material fallbacks and emit warnings.
 
