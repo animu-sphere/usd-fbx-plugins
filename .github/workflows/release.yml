@@ -1,0 +1,164 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || !github.event.deleted
+    runs-on: macos-15
+    env:
+      BUNDLE: plugins/usdFbxFileFormat
+      OST_HOME: ${{ runner.temp }}/ost-release
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out the release commit
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Bootstrap the pinned OpenStrata CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n '/^bootstrap:/,/^[^ ]/s/^    version: "\(.*\)"/\1/p' openstrata.ci.yaml)"
+          repository="$(sed -n '/^bootstrap:/,/^[^ ]/s/^    repository: //p' openstrata.ci.yaml)"
+          checksum="$(sed -n '/^bootstrap:/,/^[^ ]/s/^      aarch64-apple-darwin: //p' openstrata.ci.yaml)"
+          [[ -n "$version" && -n "$repository" && -n "$checksum" ]]
+          asset=ost-cli-aarch64-apple-darwin.tar.xz
+          work="$(mktemp -d "$RUNNER_TEMP/ost.XXXXXX")"
+          curl --fail --silent --show-error --location --retry 3 \
+            --output "$work/$asset" "https://github.com/$repository/releases/download/v$version/$asset"
+          (cd "$work" && printf '%s  %s\n' "$checksum" "$asset" | shasum -a 256 -c -)
+          tar -xf "$work/$asset" -C "$work"
+          bin="$work/ost-cli-aarch64-apple-darwin"
+          test "$("$bin/ost" --version)" = "ost $version"
+          printf '%s\n' "$bin" >> "$GITHUB_PATH"
+      - name: Read the macOS release runtime from source CI
+        id: runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          ost ci validate
+          ost ci matrix --json --lane main | jq -e \
+            '.data.cells[] | select(.name == "workspace-main-macos")' > "$RUNNER_TEMP/release-cell.json"
+          printf 'python=%s\n' "$(jq -er '.host_python' "$RUNNER_TEMP/release-cell.json")" >> "$GITHUB_OUTPUT"
+      - name: Set up the runtime's Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: ${{ steps.runtime.outputs.python }}
+      - name: Validate the version and tag
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import os
+          import re
+          import tomllib
+          from pathlib import Path
+
+          version = Path("VERSION").read_text().strip()
+          if not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version):
+              raise SystemExit(f"Expected X.Y.Z in VERSION, found {version!r}")
+          with Path("openstrata.toml").open("rb") as manifest:
+              if tomllib.load(manifest)["project"]["version"] != version:
+                  raise SystemExit("openstrata.toml project version differs from VERSION")
+          if os.environ["GITHUB_EVENT_NAME"] == "push" and os.environ["GITHUB_REF_NAME"] != f"v{version}":
+              raise SystemExit(f"Release tag must match v{version}")
+          print(f"version={version}")
+          PY
+      - name: Pull and verify the pinned OpenUSD runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          cell="$RUNNER_TEMP/release-cell.json"
+          artifact="$(jq -er '.runtime_artifact' "$cell")"
+          platform="$(jq -er '.platform' "$cell")"
+          profile="$(jq -er '.profile' "$cell")"
+          compatibility=(--require-openusd "$(jq -er '.require_openusd' "$cell")"
+            --require-openusd-version "$(jq -er '.require_openusd_version' "$cell")")
+          ost artifact pull "$(jq -er '.runtime_remote' "$cell")" --expect-artifact "$artifact" \
+            --require-kind runtime "${compatibility[@]}"
+          ost artifact verify "$artifact" --minimum-trust "$(jq -er '.minimum_trust' "$cell")" \
+            --require-sbom --require-provenance "${compatibility[@]}"
+          ost runtime pull "$platform" --profile "$profile" --from-artifact "$artifact"
+          ost runtime validate "$platform" --profile "$profile"
+      - name: Build and test the workspace and package the plugin
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          cell="$RUNNER_TEMP/release-cell.json"
+          target=(--target "$(jq -er '.platform' "$cell")" --profile "$(jq -er '.profile' "$cell")")
+          ost build "${target[@]}"
+          ost test "${target[@]}"
+          ost plugin build "$BUNDLE" "${target[@]}"
+          ost plugin package "$BUNDLE" "${target[@]}" --json > "$RUNNER_TEMP/package.json"
+          archive="$(jq -er '.data.archive' "$RUNNER_TEMP/package.json")"
+          jq -e --arg version "$RELEASE_VERSION" '.plugin.version == $version' "$(dirname "$archive")/manifest.json" > /dev/null
+          ost plugin test "$BUNDLE" --from-package "${target[@]}" --json
+      - name: Open the binary fixture from the extracted package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cell="$RUNNER_TEMP/release-cell.json"
+          target=(--target "$(jq -er '.platform' "$cell")" --profile "$(jq -er '.profile' "$cell")")
+          archive="$(jq -er '.data.archive' "$RUNNER_TEMP/package.json")"
+          unpacked="$(mktemp -d "$RUNNER_TEMP/fbx-package.XXXXXX")"
+          tar -xf "$archive" -C "$unpacked"
+          licenses="$unpacked/plugin/resources/usdFbxFileFormat/licenses"
+          cmp "$GITHUB_WORKSPACE/LICENSE" "$licenses/LICENSE"
+          cmp "$GITHUB_WORKSPACE/third_party/ufbx/LICENSE" "$licenses/ufbx/LICENSE"
+          ost plugin run "$BUNDLE" "${target[@]}" --no-inject --plugin-path "$unpacked" -- \
+            usdchecker "$GITHUB_WORKSPACE/tests/fixtures/static-scene-binary.fbx"
+      - name: Collect the archive, evidence, and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$(jq -er '.data.archive' "$RUNNER_TEMP/package.json")"
+          directory="$(dirname "$archive")"
+          mkdir release-assets
+          cp "$archive" "$directory/manifest.json" "$directory/sbom.spdx.json" release-assets/
+          (cd release-assets && shasum -a 256 -- * > SHA256SUMS)
+      - name: Upload release assets
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: usd-fbx-plugins-${{ steps.version.outputs.version }}-macos-arm64
+          path: release-assets/
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release draft
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download the tested release assets
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: usd-fbx-plugins-${{ needs.build.outputs.version }}-macos-arm64
+          path: release-assets
+      - name: Verify the checksums and create the draft
+        shell: bash
+        working-directory: release-assets
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum --check SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
+            --title "usd-fbx-plugins $GITHUB_REF_NAME" -- *

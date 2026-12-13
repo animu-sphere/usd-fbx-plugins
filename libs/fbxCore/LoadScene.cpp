@@ -24,6 +24,7 @@ Scene LoadScene(std::span<const char> bytes, bool metadataOnly, std::string& err
     options.skip_skin_vertices = true;
     options.skip_mesh_parts = true;
     options.strict = true;
+    options.index_error_handling = UFBX_INDEX_ERROR_HANDLING_NO_INDEX;
     options.target_axes = ufbx_axes_right_handed_y_up;
     options.target_unit_meters = 1.0;
     options.space_conversion = UFBX_SPACE_CONVERSION_TRANSFORM_ROOT;

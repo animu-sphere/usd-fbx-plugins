@@ -1,21 +1,23 @@
 # Capability matrix
 
-Local verification uses OpenUSD 26.08 on macOS arm64. The ASCII FBX 7.4 fixture `tests/fixtures/triangle.fbx` was authored for this repository. Expected transforms and vertex positions are calculated from its explicit axis, unit, translation, and rotation values. It has no DCC exporter.
+Local verification uses OpenUSD 26.08 on macOS arm64. The project-authored `triangle.fbx` and `static-scene.fbx` fixtures use ASCII FBX 7.4. `static-scene-binary.fbx` encodes the same scene as the latter in binary FBX 7.5 with compressed arrays. Their numeric expectations derive from the source geometry and transform parameters.
 
 | Capability | Status | Evidence and limits |
 |---|---|---|
-| ASCII FBX 7.4 | Supported | The project-authored static triangle fixture passes `usdchecker`, opens through `Usd.Stage.Open`, and exports as USDA with `usdcat`. |
-| Binary FBX and other FBX versions | Untested | Awaiting redistributable fixtures and corresponding expectations. |
-| Hierarchy, polygon topology, and evaluated transforms | Partial | Triangle, nested nodes, geometric transform isolation, name collisions, and axis and unit conversion have numeric coverage. Other transform modes and topology need more coverage. |
-| Reference, Payload, and USD overrides | Supported | The fixture composes via its default prim in a Y-up meter stage. |
+| ASCII FBX 7.4 | Supported | The project fixtures open through `Usd.Stage.Open`, pass `usdchecker`, and export as USDA with `usdcat`. |
+| Binary FBX 7.5 | Supported | The binary fixture opens and produces the same numeric results as the ASCII scene, including under references and payloads. It passes `usdchecker`. |
+| Other FBX versions and encodings | Untested | Awaiting fixtures and numeric expectations. |
+| Hierarchy, polygon topology, and evaluated transforms | Partial | Tests cover triangles and quads, geometric transform isolation, name collisions, axis and unit conversion, handedness, signed nonuniform scale, the three inherit modes, and rotation order with pre/post rotations, pivots, and offsets. |
+| Reference, Payload, and USD overrides | Supported | Tests compose both encodings via the default prim in a translated Y-up meter stage and author a USD visibility override. |
 | Read-only layer, metadata-only read, and reload | Supported | Integration checks layer permissions, USDA export, diagnostics, updated contents, and failed reload. |
 | ArAsset I/O and concurrent reads | Supported | The CTest test resolver serves distinct memory-backed FBX URIs from multiple threads. |
 | Same-extension plugin coexistence | Untested | OpenUSD registry rules apply. See [registration and layer lifetime](../architecture/WORKSPACE.md#registration-and-layer-lifetime). |
 | Clean-install discovery | Supported | CTest installs to a fresh prefix and opens a stage through the installed registration. |
-| Malformed input handling | Partial | Invalid input and a failed reload are covered. Authoring fuzzing and sanitizer coverage are pending. |
-| Normals, UVs, colors, and material subsets | Unsupported | Scheduled for static scene and look development work. |
+| Malformed input handling | Partial | Tests include malformed input, a failed reload, invalid point, normal, and UV indices, out-of-range UVs, and a singular parent requiring scale compensation. Authoring fuzzing and sanitizer coverage are pending. |
+| Normals and UVs | Supported | Tests cover indexed face-corner normals, UV seams, direct per-point and constant UV sets, UV name collisions, and attribute ordering after handedness conversion. |
+| Vertex colors and material subsets | Unsupported | Scheduled for later work. |
 | Materials, textures, and embedded-media resolution | Unsupported | Scheduled for look development. |
-| Animation, skinning, and blend shapes | Unsupported | The bootstrap authors static meshes and nodes. |
+| Animation, skinning, and blend shapes | Unsupported | Scheduled for animation and character work. |
 | Cameras, lights, native instances, and user properties | Unsupported | Scheduled for later scene work. |
 | DCC exporter compatibility | Untested | Blender, Maya, 3ds Max, MotionBuilder, Unity, Unreal Engine, and Mixamo need separate evidence. |
 | Interactive viewing and rendering | Untested | The local headless runtime failed to start its renderer for both FBX and native USDA. |

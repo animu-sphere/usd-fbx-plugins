@@ -1,4 +1,4 @@
-# Bootstrap FBX semantics
+# Static FBX semantics
 
 ## Paths and transforms
 
@@ -12,8 +12,10 @@ Transforms use evaluated matrices in `xformOp:transform`. For special scale inhe
 
 ## Meshes and bounds on work
 
-The mesh mapping preserves polygon counts, point indices, and winding. Each mesh uses subdivision scheme `none`. A mesh with invalid polygon indices, polygons with fewer than three corners, or points outside the finite `point3f` range fails the read.
+The mesh mapping preserves polygon boundaries and point indices. When converting handedness, ufbx reverses each face around its first corner and reorders its corner indices, normals, and UV assignments together. Each mesh uses subdivision scheme `none`.
 
-The bootstrap limits each asset to 128 MiB of input, 256 MiB each for ufbx temporary and result allocations, 128 levels of FBX hierarchy, and 100,000 authored nodes. Authoring allows up to two million mesh points and eight million face corners cumulatively, including repeated geometry, and up to 1,024 bytes per node name. These are initial implementation limits.
+Source normals use the mesh `normals` attribute with `faceVarying` interpolation. Source UV sets use indexed `texCoord2f[]` primvars with `faceVarying` interpolation and retain the source coordinates. The first set is `primvars:st`. Additional sets use sanitized source names, `uv` for an empty name, and numeric suffixes for collisions, including with `st`. Each primvar records its original set name in `customData.fbxSourceName`. Missing normals or UVs leave the corresponding attributes unauthored.
+
+The read fails for out-of-range point or attribute indices, polygons with fewer than three corners, or authored geometry values outside their finite USD float range. The converter limits each asset to 128 MiB of input, 256 MiB each for ufbx temporary and result allocations, 128 levels of FBX hierarchy, and 100,000 authored nodes. Cumulative mesh budgets include two million points, eight million face corners, 256 MiB of normal and UV arrays including UV indices, and 100,000 UV sets. Repeated geometry counts toward those budgets. Node and UV set names have a limit of 1,024 bytes each.
 
 The importer leaves external asset loading disabled and skips embedded media and animation data. Embedded-media package resolution is scheduled for the material milestone.

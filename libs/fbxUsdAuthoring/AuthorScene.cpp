@@ -4,6 +4,7 @@
 #include "ufbx.h"
 
 #include <pxr/base/gf/matrix4d.h>
+#include <pxr/base/gf/vec2f.h>
 #include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/errorMark.h>
 #include <pxr/base/tf/stringUtils.h>
@@ -31,7 +32,22 @@ const TfToken TransformName("xformOp:transform");
 struct MeshBudget {
     std::size_t points = 2'000'000;
     std::size_t corners = 8'000'000;
+    std::size_t attributeBytes = 256 * 1024 * 1024;
+    std::size_t uvSets = 100'000;
 };
+
+std::string MakeUniqueName(const std::string& stem, std::unordered_set<std::string>& usedNames,
+    std::unordered_map<std::string, unsigned>& suffixes)
+{
+    auto name = stem;
+    if (!usedNames.insert(name).second) {
+        auto& suffix = suffixes[stem];
+        do {
+            name = stem + "_" + std::to_string(++suffix);
+        } while (!usedNames.insert(name).second);
+    }
+    return name;
+}
 
 bool IsFinite(const ufbx_matrix& matrix)
 {
@@ -79,12 +95,15 @@ bool GetLocalTransform(const ufbx_node& node, ufbx_matrix& local)
     return MatricesMatch(ufbx_matrix_mul(&parentWorld, &local), node.node_to_world);
 }
 
-bool SetAttribute(const SdfPrimSpecHandle& prim, const TfToken& name,
+SdfAttributeSpecHandle SetAttribute(const SdfPrimSpecHandle& prim, const TfToken& name,
     const SdfValueTypeName& type, const VtValue& value,
     SdfVariability variability = SdfVariabilityVarying)
 {
     const auto attribute = SdfAttributeSpec::New(prim, name.GetString(), type, variability);
-    return attribute && attribute->SetDefaultValue(value);
+    if (attribute && attribute->SetDefaultValue(value)) {
+        return attribute;
+    }
+    return {};
 }
 
 bool SetTransform(const SdfPrimSpecHandle& prim, const ufbx_matrix& matrix)
@@ -101,6 +120,130 @@ bool SetTransform(const SdfPrimSpecHandle& prim, const ufbx_matrix& matrix)
     return SetAttribute(prim, TransformName, SdfValueTypeNames->Matrix4d, VtValue(usdMatrix))
         && SetAttribute(prim, UsdGeomTokens->xformOpOrder, SdfValueTypeNames->TokenArray,
             VtValue(VtTokenArray({TransformName})), SdfVariabilityUniform);
+}
+
+template <typename Vec>
+bool FitsFloat(const Vec& vector)
+{
+    return std::all_of(std::begin(vector.v), std::end(vector.v),
+        [](double value) { return std::abs(value) <= std::numeric_limits<float>::max(); });
+}
+
+bool AuthorNormals(const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh,
+    MeshBudget& budget, std::string& error)
+{
+    const auto& source = mesh.vertex_normal;
+    if (!source.exists) {
+        return true;
+    }
+    const auto& path = prim->GetPath();
+    if (source.indices.count != mesh.vertex_indices.count) {
+        error = "invalid normal index count at " + path.GetString();
+        return false;
+    }
+    const auto bytes = source.indices.count * sizeof(GfVec3f);
+    if (bytes > budget.attributeBytes) {
+        error = "mesh attribute authoring budget exceeded for normals at " + path.GetString();
+        return false;
+    }
+    budget.attributeBytes -= bytes;
+    VtVec3fArray normals;
+    normals.reserve(source.indices.count);
+    for (const auto index : source.indices) {
+        if (index >= source.values.count) {
+            error = "invalid normal index at " + path.GetString();
+            return false;
+        }
+        const auto& normal = source.values.data[index];
+        if (!FitsFloat(normal)) {
+            error = "normal outside the finite USD normal3f range at " + path.GetString();
+            return false;
+        }
+        normals.emplace_back(normal.x, normal.y, normal.z);
+    }
+    const auto attr = SetAttribute(prim, UsdGeomTokens->normals, SdfValueTypeNames->Normal3fArray,
+        VtValue(normals));
+    if (!attr) {
+        error = "could not author normals at " + path.GetString();
+        return false;
+    }
+    attr->GetLayer()->SetField(attr->GetPath(), UsdGeomTokens->interpolation, UsdGeomTokens->faceVarying);
+    return true;
+}
+
+bool AuthorUVSet(const SdfPrimSpecHandle& prim, const std::string& name, const std::string& sourceName,
+    const ufbx_vertex_vec2& source, std::size_t cornerCount, MeshBudget& budget, std::string& error)
+{
+    const std::string propertyName = "primvars:" + name;
+    const auto path = prim->GetPath().AppendProperty(TfToken(propertyName));
+    if (source.indices.count != cornerCount) {
+        error = "invalid UV index count at " + path.GetString();
+        return false;
+    }
+    const auto indexBytes = cornerCount * sizeof(int);
+    if (indexBytes > budget.attributeBytes
+        || source.values.count > (budget.attributeBytes - indexBytes) / sizeof(GfVec2f)) {
+        error = "mesh attribute authoring budget exceeded at " + path.GetString();
+        return false;
+    }
+    budget.attributeBytes -= indexBytes + source.values.count * sizeof(GfVec2f);
+
+    VtVec2fArray values;
+    values.reserve(source.values.count);
+    for (const auto& value : source.values) {
+        if (!FitsFloat(value)) {
+            error = "UV outside the finite USD texCoord2f range at " + path.GetString();
+            return false;
+        }
+        values.emplace_back(value.x, value.y);
+    }
+    VtIntArray indices;
+    indices.reserve(cornerCount);
+    for (const auto index : source.indices) {
+        if (index >= values.size()) {
+            error = "invalid UV index at " + path.GetString();
+            return false;
+        }
+        indices.push_back(static_cast<int>(index));
+    }
+
+    const auto attr = SetAttribute(prim, path.GetNameToken(), SdfValueTypeNames->TexCoord2fArray,
+        VtValue(values));
+    if (!attr || !SetAttribute(prim, TfToken(propertyName + ":indices"), SdfValueTypeNames->IntArray,
+            VtValue(indices))) {
+        error = "could not author UV set at " + path.GetString();
+        return false;
+    }
+    attr->GetLayer()->SetField(path, UsdGeomTokens->interpolation, UsdGeomTokens->faceVarying);
+    attr->SetCustomData("fbxSourceName", VtValue(sourceName));
+    return true;
+}
+
+bool AuthorUVSets(const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh,
+    MeshBudget& budget, std::string& error)
+{
+    if (mesh.uv_sets.count > budget.uvSets) {
+        error = "UV set authoring budget exceeded at " + prim->GetPath().GetString();
+        return false;
+    }
+    budget.uvSets -= mesh.uv_sets.count;
+    std::unordered_set<std::string> usedNames;
+    std::unordered_map<std::string, unsigned> suffixes;
+    bool first = true;
+    for (const auto& set : mesh.uv_sets) {
+        if (set.name.length > 1024) {
+            error = "UV set name exceeds 1024 bytes at " + prim->GetPath().GetString();
+            return false;
+        }
+        const std::string sourceName(set.name.data, set.name.length);
+        const std::string stem = first ? "st" : (sourceName.empty() ? "uv" : TfMakeValidIdentifier(sourceName));
+        const auto name = MakeUniqueName(stem, usedNames, suffixes);
+        if (!AuthorUVSet(prim, name, sourceName, set.vertex_uv, mesh.vertex_indices.count, budget, error)) {
+            return false;
+        }
+        first = false;
+    }
+    return true;
 }
 
 bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node,
@@ -121,10 +264,8 @@ bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node,
 
     VtVec3fArray points;
     points.reserve(mesh.vertices.count);
-    constexpr double MaxPoint = std::numeric_limits<float>::max();
     for (const auto& position : mesh.vertices) {
-        if (!(std::abs(position.x) <= MaxPoint && std::abs(position.y) <= MaxPoint
-                && std::abs(position.z) <= MaxPoint)) {
+        if (!FitsFloat(position)) {
             error = "mesh contains a position outside the finite USD point3f range at "
                 + path.GetString();
             return false;
@@ -137,7 +278,8 @@ bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node,
     faceSizes.reserve(mesh.faces.count);
     indices.reserve(mesh.vertex_indices.count);
     for (const auto& face : mesh.faces) {
-        if (face.num_indices < 3 || face.index_begin > mesh.vertex_indices.count
+        if (face.num_indices < 3 || face.index_begin != indices.size()
+            || face.index_begin > mesh.vertex_indices.count
             || face.num_indices > mesh.vertex_indices.count - face.index_begin) {
             error = "invalid polygon at " + path.GetString();
             return false;
@@ -152,6 +294,10 @@ bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node,
             indices.push_back(static_cast<int>(index));
         }
     }
+    if (indices.size() != mesh.vertex_indices.count) {
+        error = "polygon counts do not cover the mesh corners at " + path.GetString();
+        return false;
+    }
 
     const auto geometry = SdfPrimSpec::New(prim, "Geometry", SdfSpecifierDef, "Xform");
     const SdfPrimSpecHandle usdMesh = geometry
@@ -165,7 +311,7 @@ bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node,
         error = "could not author mesh at " + path.GetString();
         return false;
     }
-    return true;
+    return AuthorNormals(usdMesh, mesh, budget, error) && AuthorUVSets(usdMesh, mesh, budget, error);
 }
 
 bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node,
@@ -198,13 +344,7 @@ bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node,
         }
         const std::string rawName(child->name.data, child->name.length);
         const std::string stem = rawName.empty() ? "Node" : TfMakeValidIdentifier(rawName);
-        auto name = stem;
-        if (!usedNames.insert(name).second) {
-            auto& suffix = suffixes[stem];
-            do {
-                name = stem + "_" + std::to_string(++suffix);
-            } while (!usedNames.insert(name).second);
-        }
+        const auto name = MakeUniqueName(stem, usedNames, suffixes);
         const auto childPrim = SdfPrimSpec::New(prim, name, SdfSpecifierDef, "Xform");
         if (!childPrim) {
             error = "could not author node " + name + " below " + path.GetString();
@@ -234,9 +374,9 @@ void WarnAboutOmissions(const ufbx_scene& scene, const std::string& source)
         omitted.emplace_back("camera or light attributes");
     }
     if (std::any_of(scene.meshes.begin(), scene.meshes.end(), [](const ufbx_mesh* mesh) {
-            return mesh->vertex_normal.exists || mesh->uv_sets.count || mesh->color_sets.count;
+            return mesh->color_sets.count != 0;
         })) {
-        omitted.emplace_back("mesh normals, UVs or vertex colors");
+        omitted.emplace_back("vertex colors");
     }
     if (!omitted.empty()) {
         TF_WARN("FBX '%s' imported without %s", source.c_str(), TfStringJoin(omitted, ", ").c_str());
