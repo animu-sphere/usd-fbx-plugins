@@ -6,6 +6,8 @@ Look development checks have run locally on macOS arm64 with OpenUSD 26.08. [Loo
 
 The project-authored ASCII FBX 7.4 fixture `animation.fbx` has two takes and uses centimeters, Z-up, and 30 fps. Its transform and timing expectations come from hand-authored linear curves. Animation checks have run locally on macOS arm64 with OpenUSD 26.08.
 
+The project-authored ASCII FBX 7.4 fixture `skinning.fbx` uses a three-point mesh and two weighted joints. Expected bind and rest matrices and deformed world-space points are calculated from the fixture's translations, 90-degree joint rotation, and a 1:3 weight blend. Character checks have run locally on macOS arm64 with OpenUSD 26.08.
+
 An additional local check opens Amazon Lumberyard Bistro v5.2 Exterior, Interior, and Interior Wine with the default animation settings. All three export directly to USDC and reopen in OpenUSD 26.08. The Wine variant exercises a partially mapped UV set. The asset is a manual verification input obtained separately from the project fixtures.
 
 | Capability | Status | Evidence and limits |
@@ -27,7 +29,8 @@ An additional local check opens Amazon Lumberyard Bistro v5.2 Exterior, Interior
 | External textures | Partial | Checks cover relative paths, named UV sets, an inverse UV transform, a missing image, relocation, and a texture beside the FBX in USDZ. Color and raw inputs use different color spaces. |
 | Embedded PNG and JPEG | Partial | ArAsset and Hio checks cover standalone files and a memory-backed FBX. Tests exercise resolution across reload and the lifetime of an open image. OpenUSD 26.08 dispatch limits nested embedded images; those slots use material fallbacks. |
 | Node and mesh geometry transform animation | Partial | Selects one take and bakes evaluated matrices. Tests cover fractional and negative time codes, a custom sample rate, static opt-out, scale compensation, layer offsets and frame-rate conversion in composition, metadata-only reads, reload, and USDA export. [Animation options and limits](../design/FBX_SEMANTICS.md#animation) |
-| Skinning, blend shapes, and other animated properties | Unsupported | Scheduled for character and later animation work. |
+| Skeletal animation and linear skinning | Partial | UsdSkel tests check bind and rest transforms, normalized weights, unweighted points, and deformation under references and payloads and after USDC export. [Character mapping and limits](../design/FBX_SEMANTICS.md#characters) |
+| Blend shapes, geometry caches, and other animated properties | Unsupported | Blend shapes and weight animation are scheduled for v0.5.0. |
 | Cameras, lights, native instances, and user properties | Unsupported | Scheduled for later scene work. |
 | DCC exporter compatibility | Untested | Blender, Maya, 3ds Max, MotionBuilder, Unity, Unreal Engine, and Mixamo need separate evidence. |
 | Interactive viewing and rendering | Partial | `usdview` rendered the Bistro scenes with Storm/Metal on macOS arm64. The tested runtime rendered the geometry with fallback values for DDS textures. |

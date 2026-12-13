@@ -3,7 +3,9 @@
 
 #include "Animation.h"
 #include "AuthorMaterials.h"
+#include "AuthorSkin.h"
 #include "LayerAttribute.h"
+#include "SceneTransform.h"
 #include "ufbx.h"
 
 #include <pxr/base/gf/matrix4d.h>
@@ -28,41 +30,6 @@
 PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace fbx {
-namespace {
-
-const TfToken RootName("Root");
-const TfToken TransformName("xformOp:transform");
-
-struct MeshBudget {
-    std::size_t points = 3'000'000;
-    std::size_t corners = 12'000'000;
-    std::size_t attributeBytes = 256 * 1024 * 1024;
-    std::size_t uvSets = 100'000;
-};
-
-struct TransformSamples {
-    SdfPath path;
-    GfMatrix4d defaultValue;
-    bool hasSamples = false;
-};
-
-struct NodeSamples {
-    TransformSamples local;
-    TransformSamples geometry;
-};
-
-std::string MakeUniqueName(const std::string& stem, std::unordered_set<std::string>& usedNames,
-    std::unordered_map<std::string, unsigned>& suffixes)
-{
-    auto name = stem;
-    if (!usedNames.insert(name).second) {
-        auto& suffix = suffixes[stem];
-        do {
-            name = stem + "_" + std::to_string(++suffix);
-        } while (!usedNames.insert(name).second);
-    }
-    return name;
-}
 
 bool IsFinite(const ufbx_matrix& matrix)
 {
@@ -115,6 +82,48 @@ GfMatrix4d ToUsdMatrix(const ufbx_matrix& matrix)
     // ufbx uses column vectors, while Gf uses row vectors.
     return GfMatrix4d(matrix.m00, matrix.m10, matrix.m20, 0.0, matrix.m01, matrix.m11, matrix.m21, 0.0,
         matrix.m02, matrix.m12, matrix.m22, 0.0, matrix.m03, matrix.m13, matrix.m23, 1.0);
+}
+
+namespace {
+
+const TfToken RootName("Root");
+const TfToken TransformName("xformOp:transform");
+
+struct MeshBudget {
+    std::size_t points = 3'000'000;
+    std::size_t corners = 12'000'000;
+    std::size_t attributeBytes = 256 * 1024 * 1024;
+    std::size_t uvSets = 100'000;
+};
+
+struct TransformSamples {
+    SdfPath path;
+    GfMatrix4d defaultValue;
+    bool hasSamples = false;
+};
+
+struct NodeSamples {
+    TransformSamples local;
+    TransformSamples geometry;
+};
+
+struct SceneBindings {
+    std::vector<MeshMaterialBinding> materials;
+    std::vector<MeshSkinBinding> skins;
+    std::vector<SdfPath> nodePaths;
+};
+
+std::string MakeUniqueName(const std::string& stem, std::unordered_set<std::string>& usedNames,
+    std::unordered_map<std::string, unsigned>& suffixes)
+{
+    auto name = stem;
+    if (!usedNames.insert(name).second) {
+        auto& suffix = suffixes[stem];
+        do {
+            name = stem + "_" + std::to_string(++suffix);
+        } while (!usedNames.insert(name).second);
+    }
+    return name;
 }
 
 bool SetTransform(const SdfPrimSpecHandle& prim, const ufbx_matrix& matrix, TransformSamples* samples)
@@ -275,7 +284,7 @@ bool AuthorUVSets(const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh, MeshBudg
 }
 
 bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget& budget,
-    std::vector<MeshMaterialBinding>& bindings, TransformSamples* samples, std::string& error)
+    SceneBindings& bindings, TransformSamples* samples, std::string& error)
 {
     const auto& path = prim->GetPath();
     const auto& mesh = *node.mesh;
@@ -342,15 +351,21 @@ bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
     }
     std::vector<std::string>* uvNames = nullptr;
     if (node.materials.count) {
-        uvNames = &bindings.emplace_back(usdMesh, &node, std::vector<std::string>{}).uvNames;
+        uvNames = &bindings.materials.emplace_back(usdMesh, &node, std::vector<std::string>{}).uvNames;
+    }
+    if (!bindings.nodePaths.empty() && mesh.skin_deformers.count) {
+        bindings.skins.push_back({usdMesh, &node});
     }
     return AuthorNormals(usdMesh, mesh, budget, error) && AuthorUVSets(usdMesh, mesh, budget, uvNames, error);
 }
 
 bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget& budget,
-    std::vector<MeshMaterialBinding>& bindings, std::vector<NodeSamples>& samples, std::string& error)
+    SceneBindings& bindings, std::vector<NodeSamples>& samples, std::string& error)
 {
     const auto& path = prim->GetPath();
+    if (!bindings.nodePaths.empty()) {
+        bindings.nodePaths[node.typed_id] = path;
+    }
     auto* nodeSamples = samples.empty() ? nullptr : &samples[node.typed_id];
     ufbx_matrix local;
     if (!GetLocalTransform(node, local)
@@ -418,7 +433,8 @@ bool AuthorTransformSample(const SdfLayerRefPtr& layer, TransformSamples& sample
 }
 
 bool AuthorAnimation(const SdfLayerRefPtr& layer, const ufbx_scene& scene, const Animation& animation,
-    const std::vector<double>& seconds, std::vector<NodeSamples>& samples, std::string& error)
+    const std::vector<double>& seconds, std::vector<NodeSamples>& samples,
+    std::vector<SkeletonTrack>& skeletons, std::string& error)
 {
     std::vector<double> timeCodes;
     timeCodes.reserve(seconds.size());
@@ -437,6 +453,11 @@ bool AuthorAnimation(const SdfLayerRefPtr& layer, const ufbx_scene& scene, const
         const auto evaluated = EvaluateAnimation(scene, animation, seconds[i], error);
         if (!evaluated) {
             return false;
+        }
+        for (auto& skeleton : skeletons) {
+            if (!AuthorSkeletonSample(*evaluated, skeleton, timeCodes, i, budget, error)) {
+                return false;
+            }
         }
         for (const auto* node : evaluated->nodes) {
             auto& paths = samples[node->typed_id];
@@ -473,9 +494,8 @@ bool AuthorAnimation(const SdfLayerRefPtr& layer, const ufbx_scene& scene, const
 void WarnAboutOmissions(const ufbx_scene& scene, const std::string& source)
 {
     std::vector<std::string> omitted;
-    if (scene.bones.count || scene.skin_deformers.count || scene.blend_deformers.count
-        || scene.cache_deformers.count) {
-        omitted.emplace_back("skeletons or deformers");
+    if (scene.blend_deformers.count || scene.cache_deformers.count) {
+        omitted.emplace_back("blend shapes or geometry caches");
     }
     if (scene.cameras.count || scene.lights.count) {
         omitted.emplace_back("camera or light attributes");
@@ -491,12 +511,12 @@ void WarnAboutOmissions(const ufbx_scene& scene, const std::string& source)
 
 } // namespace
 
-SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const AnimationOptions& options,
-    const std::string& source, bool metadataOnly, std::string& error)
+SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const ImportOptions& options, const std::string& source,
+    bool metadataOnly, std::string& error)
 {
     const TfErrorMark mark;
     Animation animation;
-    if (!SelectAnimation(scene, options, animation, error)) {
+    if (!SelectAnimation(scene, options.animation, animation, error)) {
         return {};
     }
     // OpenUSD can invoke Read inside an SdfChangeBlock during Reload.
@@ -522,7 +542,11 @@ SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const AnimationOptions& opti
             return {};
         }
         MeshBudget budget;
-        std::vector<MeshMaterialBinding> bindings;
+        SceneBindings bindings;
+        if (options.skinning && scene.skin_deformers.count) {
+            bindings.nodePaths.resize(scene.nodes.count);
+        }
+        std::vector<SkeletonTrack> skeletons;
         std::vector<double> seconds;
         if (animation.stack && !GetSampleTimes(scene, animation, seconds, error)) {
             return {};
@@ -534,8 +558,11 @@ SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const AnimationOptions& opti
             return {};
         }
         if (!AuthorNode(root, *scene.root_node, budget, bindings, samples, error)
-            || (animation.stack && !AuthorAnimation(layer, scene, animation, seconds, samples, error))
-            || !AuthorMaterials(root, bindings, source, error)) {
+            || !AuthorMaterials(root, bindings.materials, source, error)
+            || !AuthorSkins(
+                root, scene, bindings.skins, bindings.nodePaths, source, seconds.size(), skeletons, error)
+            || (animation.stack
+                && !AuthorAnimation(layer, scene, animation, seconds, samples, skeletons, error))) {
             return {};
         }
     }

@@ -79,7 +79,7 @@ Use `libs/` for the core and authoring components, `plugins/` for OpenUSD plugin
 | Materials and textures | UsdShadeMaterial and shader networks | Document approximations of DCC-specific appearances. |
 | Skeleton and skin | UsdSkelSkeleton, SkelRoot, and BindingAPI | Align bind, rest, and geometry bind transforms. |
 | Blend shapes | UsdSkelBlendShape | Validate in-betweens and multiple targets. |
-| Animation stack | Xform time samples and UsdSkelAnimation | v0.3.0 defines stack selection and time ranges for Xforms. |
+| Animation stack | Xform time samples and UsdSkelAnimation | One take supplies both Xform and joint animation. |
 | Camera | UsdGeomCamera | Convert space and camera parameters. |
 | Light | UsdLux | Account for differences in light quantities and units. |
 | Instance | Internal reference and instanceable prim | Verify that instances can share the content. |
@@ -124,7 +124,7 @@ Define portable USD distribution separately. Embedded texture references may req
 
 ## 11. Format arguments
 
-v0.3.0 implements the three animation arguments. The other entries describe proposals for later milestones. [Animation options and timing](design/FBX_SEMANTICS.md#animation)
+The importer implements the three animation arguments and `skinning`. The remaining entries describe proposals for later milestones. [Animation options and timing](design/FBX_SEMANTICS.md#animation) · [Character options](design/FBX_SEMANTICS.md#characters)
 
 | Argument | Proposed default | Purpose |
 |---|---|---|
@@ -133,7 +133,8 @@ v0.3.0 implements the three animation arguments. The other entries describe prop
 | `sampleRate` | `source` | Select a sampling rate. |
 | `materials` | `true` | Load materials. |
 | `materialMode` | `preview` | Select a shader network. |
-| `skinning` and `blendShapes` | `true` | Load deformation. |
+| `skinning` | `true` | Author UsdSkel skinning. |
+| `blendShapes` | `true` | Load blend shapes. |
 | `cameras` and `lights` | `true` | Load scene elements. |
 | `triangulate` | `false` | Triangulate meshes. |
 | `upAxis` and `metersPerUnit` | `source` | Select axis and unit policy, pending verification. |

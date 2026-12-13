@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "Animation.h"
+
 #include <pxr/usd/sdf/layer.h>
 
 #include <string>
@@ -9,9 +11,12 @@ struct ufbx_scene;
 
 namespace fbx {
 
-struct AnimationOptions;
+struct ImportOptions {
+    AnimationOptions animation;
+    bool skinning = true;
+};
 
-PXR_NS::SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const AnimationOptions& options,
+PXR_NS::SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const ImportOptions& options,
     const std::string& source, bool metadataOnly, std::string& error);
 
 } // namespace fbx
