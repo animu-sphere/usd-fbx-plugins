@@ -1,5 +1,7 @@
 # FBX materials and textures
 
+`AuthorMaterials` groups face assignments and reuses networks by FBX material ID and resolved UV primvar names. `MaterialChannels` maps FBX properties to Preview Surface channel values. `TextureSource` resolves texture paths, wrapping, and UV transforms. `AuthorPreviewSurface` writes the Sdf shader graph from those channel values, and `MaterialBinding` writes binding relationships and face subsets.
+
 ## Scene structure
 
 ```text

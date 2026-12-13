@@ -22,6 +22,14 @@ usdFbxFileFormat  (SHARED)
 
 The three static libraries and the OpenUSD wrapper targets are internal to the build. The OpenUSD wrapper uses a monolithic SDK when it exports `usd_m` or `usd_ms`, in that order, and otherwise links the required component targets. `Fbx::OpenUSDImaging` enables image decoding tests when the SDK exports `hio`.
 
+## Scene authoring
+
+`AuthorScene` selects animation, initializes the temporary Sdf layer, and authors the root and scene prims for a full read. It collects eligible mesh instances before traversing the FBX hierarchy. `AuthorNode` visits child models, writes static transforms, and attaches geometry, cameras, and lights. It reserves attachment names even when the corresponding options disable authoring.
+
+After traversal, `AuthorScene` runs the instance, material, skinning, blend shape, and animation passes in that order. `SceneBindings` carries material targets, deformation targets, and node paths between passes. Regular meshes and instance prototypes debit a single mesh budget. Animation keeps its node and optics tracks separate from the bindings and uses one sample budget across skeleton, blend shape, optics, and node tracks. Borrowed ufbx references are scoped to the import.
+
+The `fbxIntegration` executable invokes the geometry, composition, animation, skinning, blend shape, scene, and material checks in the same sequence for workspace and installed builds. `FbxTestResolver` is a separate module that supplies memory-backed fixtures to those checks.
+
 ## Build and runtime
 
 The repository root is the workspace CMake entry point. It builds the CTest suite by default and accepts `-DBUILD_TESTING=OFF` for a plugin-only build. `fbx.clean_install` exercises the workspace install tree. `fbx.standalone_install` configures and builds from the plugin directory in a fresh build tree, then runs the same import suite against the installed plugin.

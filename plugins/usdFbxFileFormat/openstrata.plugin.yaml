@@ -2,7 +2,7 @@ manifest:
   schema: openstrata.plugin/v1alpha1
 plugin:
   name: usdFbxFileFormat
-  version: 0.6.1
+  version: 0.6.2
   kind: usd-fileformat
 license: Apache-2.0
 runtime:
