@@ -532,8 +532,7 @@ void CheckSkinning(const fs::path& fixture, const fs::path& scratch)
     Check(stage->GetRootLayer()->Export(exported.string()), "export character to USDC");
     CheckSkinnedPoints(UsdStage::Open(exported.string()), root, GfVec3d(0), 10.5, true);
     const auto contents = ReadFile(fixture);
-    CheckInvalidScene(scratch, contents, "a: 0,1\n        }\n        Weights",
-        "a: 0,9\n        }\n        Weights", "invalid skin control point index");
+    CheckInvalidScene(scratch, contents, "a: 0, 1", "a: 0, 9", "invalid skin control point index");
     CheckInvalidScene(scratch, contents, "a: 1,1", "a: 1,-1", "invalid skin weights");
     CheckInvalidScene(scratch, contents, "-50,0,-30,1", "-40,0,-30,1", "consistent geometry and joint bind");
     auto unsupported = contents;

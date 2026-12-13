@@ -75,7 +75,7 @@ Objects: {
         Version: 100
         Mode: "Normalize"
         Indexes: *2 {
-            a: 0,1
+            a: 0, 1
         }
         Weights: *2 {
             a: 1,1
