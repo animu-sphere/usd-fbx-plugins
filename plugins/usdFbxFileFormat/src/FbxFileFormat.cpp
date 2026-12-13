@@ -1,38 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "AuthorScene.h"
-#include "LoadScene.h"
+#include "ReadAssetScene.h"
 
 #include <pxr/base/tf/diagnostic.h>
 #include <pxr/base/tf/registryManager.h>
-#include <pxr/usd/ar/asset.h>
 #include <pxr/usd/ar/resolver.h>
 #include <pxr/usd/sdf/fileFormat.h>
 
 PXR_NAMESPACE_OPEN_SCOPE
-
-namespace {
-
-fbx::Scene ReadScene(const ArResolvedPath& path, bool metadataOnly, std::string& error)
-{
-    const auto asset = ArGetResolver().OpenAsset(path);
-    if (!asset) {
-        error = "could not open the asset through ArResolver";
-        return {};
-    }
-    const auto size = asset->GetSize();
-    if (size == 0 || size > fbx::MaxInputBytes) {
-        error = "input is empty or exceeds 128 MiB";
-        return {};
-    }
-    const auto bytes = asset->GetBuffer();
-    if (!bytes) {
-        error = "could not read the ArAsset buffer";
-        return {};
-    }
-    return fbx::LoadScene(std::span<const char>(bytes.get(), size), metadataOnly, error);
-}
-
-} // namespace
 
 class UsdFbxFileFormat final : public SdfFileFormat {
 public:
@@ -42,7 +17,8 @@ public:
     {
         const auto path = ArGetResolver().Resolve(file);
         std::string error;
-        return !path.empty() && static_cast<bool>(ReadScene(path, true, error));
+        return !path.empty()
+            && static_cast<bool>(fbx::ReadAssetScene(path, fbx::SceneContent::Metadata, error));
     }
 
     bool Read(SdfLayer* layer, const std::string& resolvedPath, bool metadataOnly) const override
@@ -56,7 +32,8 @@ public:
         }
 
         std::string error;
-        const auto scene = ReadScene(ArResolvedPath(resolvedPath), metadataOnly, error);
+        const auto content = metadataOnly ? fbx::SceneContent::Metadata : fbx::SceneContent::Full;
+        const auto scene = fbx::ReadAssetScene(ArResolvedPath(resolvedPath), content, error);
         const auto converted = scene ? fbx::AuthorScene(*scene, resolvedPath, metadataOnly, error) : nullptr;
         if (!converted) {
             TF_RUNTIME_ERROR("Could not read FBX '%s': %s", resolvedPath.c_str(), error.c_str());

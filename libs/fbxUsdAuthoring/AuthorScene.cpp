@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "AuthorScene.h"
 
+#include "AuthorMaterials.h"
+#include "LayerAttribute.h"
 #include "ufbx.h"
 
 #include <pxr/base/gf/matrix4d.h>
@@ -93,16 +95,6 @@ bool GetLocalTransform(const ufbx_node& node, ufbx_matrix& local)
     const auto inverse = ufbx_matrix_invert(&parentWorld);
     local = ufbx_matrix_mul(&inverse, &node.node_to_world);
     return MatricesMatch(ufbx_matrix_mul(&parentWorld, &local), node.node_to_world);
-}
-
-SdfAttributeSpecHandle SetAttribute(const SdfPrimSpecHandle& prim, const TfToken& name,
-    const SdfValueTypeName& type, const VtValue& value, SdfVariability variability = SdfVariabilityVarying)
-{
-    const auto attribute = SdfAttributeSpec::New(prim, name.GetString(), type, variability);
-    if (attribute && attribute->SetDefaultValue(value)) {
-        return attribute;
-    }
-    return {};
 }
 
 bool SetTransform(const SdfPrimSpecHandle& prim, const ufbx_matrix& matrix)
@@ -215,8 +207,8 @@ bool AuthorUVSet(const SdfPrimSpecHandle& prim, const std::string& name, const s
     return true;
 }
 
-bool AuthorUVSets(
-    const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh, MeshBudget& budget, std::string& error)
+bool AuthorUVSets(const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh, MeshBudget& budget,
+    std::vector<std::string>* uvNames, std::string& error)
 {
     if (mesh.uv_sets.count > budget.uvSets) {
         error = "UV set authoring budget exceeded at " + prim->GetPath().GetString();
@@ -238,12 +230,16 @@ bool AuthorUVSets(
         if (!AuthorUVSet(prim, name, sourceName, set.vertex_uv, mesh.vertex_indices.count, budget, error)) {
             return false;
         }
+        if (uvNames) {
+            uvNames->push_back(name);
+        }
         first = false;
     }
     return true;
 }
 
-bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget& budget, std::string& error)
+bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget& budget,
+    std::vector<MeshMaterialBinding>& bindings, std::string& error)
 {
     const auto& path = prim->GetPath();
     const auto& mesh = *node.mesh;
@@ -308,10 +304,15 @@ bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
         error = "could not author mesh at " + path.GetString();
         return false;
     }
-    return AuthorNormals(usdMesh, mesh, budget, error) && AuthorUVSets(usdMesh, mesh, budget, error);
+    std::vector<std::string>* uvNames = nullptr;
+    if (node.materials.count) {
+        uvNames = &bindings.emplace_back(usdMesh, &node, std::vector<std::string>{}).uvNames;
+    }
+    return AuthorNormals(usdMesh, mesh, budget, error) && AuthorUVSets(usdMesh, mesh, budget, uvNames, error);
 }
 
-bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget& budget, std::string& error)
+bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget& budget,
+    std::vector<MeshMaterialBinding>& bindings, std::string& error)
 {
     const auto& path = prim->GetPath();
     ufbx_matrix local;
@@ -324,7 +325,7 @@ bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
         prim->SetInfo(SdfFieldKeys->DisplayName, VtValue(sourceName));
         prim->SetCustomData("fbxSourceName", VtValue(sourceName));
     }
-    if (node.mesh && !AuthorMesh(prim, node, budget, error)) {
+    if (node.mesh && !AuthorMesh(prim, node, budget, bindings, error)) {
         return false;
     }
 
@@ -346,7 +347,7 @@ bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
             error = "could not author node " + name + " below " + path.GetString();
             return false;
         }
-        if (!AuthorNode(childPrim, *child, budget, error)) {
+        if (!AuthorNode(childPrim, *child, budget, bindings, error)) {
             return false;
         }
     }
@@ -358,9 +359,6 @@ void WarnAboutOmissions(const ufbx_scene& scene, const std::string& source)
     std::vector<std::string> omitted;
     if (scene.anim_stacks.count) {
         omitted.emplace_back("animation stacks");
-    }
-    if (scene.materials.count || scene.textures.count) {
-        omitted.emplace_back("materials or textures");
     }
     if (scene.bones.count || scene.skin_deformers.count || scene.blend_deformers.count
         || scene.cache_deformers.count) {
@@ -401,12 +399,14 @@ SdfLayerRefPtr AuthorScene(
             return {};
         }
         MeshBudget budget;
+        std::vector<MeshMaterialBinding> bindings;
         const auto root = SdfPrimSpec::New(layer, RootName.GetString(), SdfSpecifierDef, "Xform");
         if (!root) {
             error = "could not author /Root";
             return {};
         }
-        if (!AuthorNode(root, *scene.root_node, budget, error)) {
+        if (!AuthorNode(root, *scene.root_node, budget, bindings, error)
+            || !AuthorMaterials(root, bindings, source, error)) {
             return {};
         }
     }

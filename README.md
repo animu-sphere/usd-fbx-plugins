@@ -1,6 +1,6 @@
 # OpenUSD FBX Plugins
 
-Open FBX as a read-only OpenUSD layer using ufbx. The importer maps static node transforms, polygon meshes, normals, and UV sets to standard USD schemas. It supports editing through USD references, payloads, and overrides.
+Open FBX as a read-only OpenUSD layer using ufbx. The importer maps static node transforms, polygon meshes, normals, UV sets, and Preview Surface materials to standard USD schemas. Geometry binds to shared materials under `/Root/Materials`, with texture graphs under each material's `preview` NodeGraph. It supports editing through USD references, payloads, and overrides. [Materials and textures](docs/design/MATERIALS.md)
 
 ## Build and install
 

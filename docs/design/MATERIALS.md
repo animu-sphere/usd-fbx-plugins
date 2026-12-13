@@ -1,0 +1,48 @@
+# FBX materials and textures
+
+## Scene structure
+
+```text
+/Root                              Xform and default prim
+  /Model                           FBX model Xform
+    /Geometry                      Xform for the geometric transform
+      /Mesh                        Mesh
+        /Material_0                GeomSubset, when a face subset needs a binding
+  /Materials                       Scope
+    /Material_0                    Material, with universal outputs:surface
+      /preview                     NodeGraph, with outputs:surface
+        /surface                   UsdPreviewSurface
+        /diffuseColorPrimvar       UsdPrimvarReader_float2
+        /diffuseColorTransform     UsdTransform2d, when needed
+        /diffuseColorTexture       UsdUVTexture
+```
+
+The importer follows the glTF plugin's material scope and render-context graph conventions. Preview shaders and all their auxiliary nodes live under `preview`. The Material's universal surface output connects to the NodeGraph's surface output. MaterialX is planned for v0.7.0 and can use its own `mtlx` NodeGraph and render-context output. [usd-gltf-plugins material graph design](https://github.com/animu-sphere/usd-gltf-plugins/blob/419966567e422cc85408c2c902b23e849a7e110f/docs/architecture/MATERIAL_FACTORS.md)
+
+Materials are authored on demand and named `Material_{index}` using the zero-based FBX material index. The source name is preserved as `displayName` and `customData.fbxSourceName`. When a shared material needs different primvar names or a texture fallback on another mesh, an additional material with a numeric suffix holds that graph. If an FBX model already occupies `/Root/Materials`, the scope takes the next available numeric suffix.
+
+Bindings use each FBX model's material slots. A single material covering the mesh binds directly. Per-face assignments use the `materialBind` family of face subsets. A complete family is a partition. A family with unassigned faces is non-overlapping. Material and shader targets stay below the default prim so they compose through references and payloads.
+
+## Preview Surface mapping
+
+Diffuse and emissive constants use the color multiplied by its factor. Roughness and metallic use ufbx's PBR values and clamp to the unit interval. Lambert gets roughness 1 when the source has no roughness. Phong uses ufbx's shininess conversion in the metallic workflow. Its legacy specular color, reflection and exponent textures are omitted. For legacy transparency, opacity is one minus the transparency factor times the mean of the transparent RGB components. An explicit PBR opacity takes precedence. Physical transmission, bump maps, layered textures, and arbitrary shader graphs are deferred.
+
+The supported texture inputs are diffuse color, emissive color, metallic, roughness, opacity, and tangent-space normal. Color maps sample RGB as sRGB with the authored color and factor applied as tint. Scalar maps sample red as raw data. Normal maps sample raw RGB and remap the unit interval to signed components. Normal-map tangent frames depend on the renderer. [UsdPreviewSurface specification](https://openusd.org/release/spec_usdpreviewsurface.html)
+
+Textures select a UV set by its FBX name. An empty or `default` selector uses the first set if there is no exact match. Wrap modes map to repeat or clamp. An FBX inverse UV transform that fits a 2D scale, rotation and translation uses `UsdTransform2d`. An unsupported transform or missing UV set leaves the corresponding constant or shader fallback in use.
+
+## External images
+
+External image paths are anchored to the FBX layer using `./` and forward slashes. FBX relative image paths take precedence over the original export path. The importer excludes absolute paths, URIs, package delimiters, and parent-directory components supplied by the FBX. A missing image retains its authored path and can resolve when placed beside the asset. Image opening is delegated to the active ArResolver and the consumer's image reader.
+
+## Embedded images
+
+An embedded PNG or JPEG is authored as `./source.fbx[images/<texture index>.<png or jpg>]` with the extension selected from the image signature. The `UsdFbxPackageResolver` serves the encoded bytes through ArAsset. Import produces no extracted image files. The FBX and its plugin remain dependencies when a USD layer points to this image.
+
+The resolver retains the most recently opened media scene within an Ar resolution cache scope. An open ArAsset keeps its bytes valid beyond the scope. A request outside that scope reads the current source, and an entry whose index or format changed fails to resolve. The same 128 MiB input and ufbx allocator limits apply to the media read. Material authoring is limited to 20,000 material prims and 100,000 subsets per asset.
+
+OpenUSD 26.08 dispatches a nested package request to the outer resolver. For an FBX layer inside USDZ, external images adjacent to the layer resolve within the archive. Embedded images in that FBX use material fallbacks and emit warnings.
+
+## Verification
+
+`look.fbx` is a project-authored ASCII FBX 7.4 fixture. It encodes Lambert, Phong, and a ShaderFX-style PBR material, a shared mesh with reordered slots, a UV set reused at a different index, an embedded PNG and JPEG, and the project-authored `textures/swatch.png`. Tests check values and graph connections through USD, and decode the images with Hio when available. [Capability matrix](../compatibility/CAPABILITY_MATRIX.md)

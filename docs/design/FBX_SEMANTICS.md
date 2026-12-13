@@ -18,4 +18,4 @@ Source normals use the mesh `normals` attribute with `faceVarying` interpolation
 
 The read fails for out-of-range point or attribute indices, polygons with fewer than three corners, or authored geometry values outside their finite USD float range. The converter limits each asset to 128 MiB of input, 256 MiB each for ufbx temporary and result allocations, 128 levels of FBX hierarchy, and 100,000 authored nodes. Cumulative mesh budgets include two million points, eight million face corners, 256 MiB of normal and UV arrays including UV indices, and 100,000 UV sets. Repeated geometry counts toward those budgets. Node and UV set names have a limit of 1,024 bytes each.
 
-The importer leaves external asset loading disabled and skips embedded media and animation data. Embedded-media package resolution is scheduled for the material milestone.
+The importer skips animation data. ufbx's external file loading remains disabled. USD consumers resolve texture assets through Ar. [Materials and textures](MATERIALS.md)

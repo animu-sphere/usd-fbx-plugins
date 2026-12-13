@@ -4,7 +4,7 @@
 |---|---|
 | v0.0.1 Bootstrap | Fixed ufbx revision, CMake and OpenStrata builds, plugin discovery, and a real `Usd.Stage.Open` test. |
 | [v0.1.0 Static scene](releases/v0.1.0.md) | Numeric tests for hierarchy, transform edge cases, topology, normals, UVs, and composition, with broader ASCII and binary coverage. |
-| v0.2.0 Look development | Preview Surface, external textures, and a verified embedded-media resolution strategy. |
+| [v0.2.0 Look development](releases/v0.2.0.md) | Preview Surface, external textures, and a verified embedded-media resolution strategy. |
 | v0.3.0 Animation | Animation stack selection, transform sampling, and time-range verification. |
 | v0.4.0 Character | UsdSkel mapping with independent bind, rest, and deformation checks. |
 | v0.5.0 Facial animation | Blend shapes, in-betweens, and weight animation. |
