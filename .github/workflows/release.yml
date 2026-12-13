@@ -18,7 +18,6 @@ jobs:
     runs-on: macos-15
     env:
       BUNDLE: plugins/usdFbxFileFormat
-      OST_HOME: ${{ runner.temp }}/ost-release
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -43,6 +42,7 @@ jobs:
           bin="$work/ost-cli-aarch64-apple-darwin"
           test "$("$bin/ost" --version)" = "ost $version"
           printf '%s\n' "$bin" >> "$GITHUB_PATH"
+          printf 'OST_HOME=%s/ost-release\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Read the macOS release runtime from source CI
         id: runtime
         shell: bash
