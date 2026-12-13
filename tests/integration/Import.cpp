@@ -7,9 +7,11 @@
 #include <pxr/usd/usd/stage.h>
 #include <pxr/usd/usdGeom/mesh.h>
 #include <pxr/usd/usdGeom/metrics.h>
+#include <pxr/usd/usdGeom/primvarsAPI.h>
 #include <pxr/usd/usdGeom/xform.h>
 #include <pxr/usd/usdGeom/xformCache.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -67,6 +69,8 @@ void CheckTriangle(const UsdStageRefPtr& stage)
     Check(mesh.GetFaceVertexCountsAttr().Get(&counts) && counts == VtIntArray({3}), "polygon size");
     Check(mesh.GetFaceVertexIndicesAttr().Get(&indices)
         && indices == VtIntArray({0, 1, 2}), "polygon winding");
+    Check(!mesh.GetNormalsAttr().HasAuthoredValue()
+        && !UsdGeomPrimvarsAPI(mesh).HasPrimvar(TfToken("st")), "absent normals and UVs");
 
     // The fixture uses centimeters and Z-up. +90 degrees around source Z
     // sends source X to source Y, which maps to negative USD Z.
@@ -79,6 +83,110 @@ void CheckTriangle(const UsdStageRefPtr& stage)
     Check(colliding && colliding.GetDisplayName() == "Geo m"
         && colliding.GetCustomDataByKey(TfToken("fbxSourceName")) == VtValue(std::string("Geo m")),
         "duplicate sanitized names retain their source names");
+}
+
+void CheckUVSet(const UsdGeomMesh& mesh, const char* name, const char* sourceName,
+    const VtVec2fArray& expectedValues, const VtIntArray& expectedIndices)
+{
+    const auto uv = UsdGeomPrimvarsAPI(mesh).GetPrimvar(TfToken(name));
+    VtVec2fArray values;
+    VtIntArray indices;
+    Check(uv && uv.GetTypeName() == SdfValueTypeNames->TexCoord2fArray
+        && uv.GetInterpolation() == UsdGeomTokens->faceVarying
+        && uv.GetAttr().GetCustomDataByKey(TfToken("fbxSourceName")) == VtValue(std::string(sourceName))
+        && uv.Get(&values) && values == expectedValues
+        && uv.GetIndices(&indices) && indices == expectedIndices, name);
+}
+
+void CheckStaticScene(const UsdStageRefPtr& stage, const SdfPath& root, const GfVec3d& offset)
+{
+    const auto meshPath = root.AppendPath(SdfPath("Surface/Geometry/Mesh"));
+    const auto mesh = UsdGeomMesh::Get(stage, meshPath);
+    VtVec3fArray points, normals;
+    VtIntArray counts, indices;
+    Check(mesh && mesh.GetPointsAttr().Get(&points)
+        && points == VtVec3fArray({{0, 0, 0}, {0, 1, 0}, {0, 1, 1}, {0, 0, 1}, {-1, 1, 0}}),
+        "mesh points after the local X reflection");
+    Check(mesh.GetFaceVertexCountsAttr().Get(&counts) && counts == VtIntArray({4, 3}), "quad and triangle");
+    Check(mesh.GetFaceVertexIndicesAttr().Get(&indices)
+        && indices == VtIntArray({0, 3, 2, 1, 1, 4, 0}), "winding after handedness conversion");
+    Check(mesh.GetNormalsInterpolation() == UsdGeomTokens->faceVarying && mesh.GetNormalsAttr().Get(&normals)
+        && normals == VtVec3fArray({{-1, 0, 0}, {-0.6f, 0, -0.8f}, {-0.6f, 0, 0.8f}, {-0.6f, 0.8f, 0},
+            {0, 0, 1}, {0, 0, 1}, {0, 0, 1}}), "normals follow the reordered corners");
+
+    CheckUVSet(mesh, "st", "Main UV", {{0, 0}, {1, 0}, {1, 1}, {0, 1}, {0.25f, 0.25f}, {0.75f, 0.75f}},
+        {0, 3, 2, 1, 4, 5, 0});
+    CheckUVSet(mesh, "Detail_Map", "Detail-Map", {{0, 0}, {2, 0}, {2, 2}, {0, 2}, {1, 1}}, {0, 3, 2, 1, 1, 4, 0});
+    CheckUVSet(mesh, "Detail_Map_1", "Detail Map", {{-1, 2}}, {0, 0, 0, 0, 0, 0, 0});
+
+    // Source units are half meters. The overall conversion reflects source Z.
+    const auto meshWorld = UsdGeomXformCache().GetLocalToWorldTransform(mesh.GetPrim());
+    Check(GfIsClose(meshWorld.Transform(GfVec3d(points[2])), offset + GfVec3d(0, 0.5, -0.5), 1e-9),
+        "world vertex after basis and unit normalization");
+    const auto normalWorld = meshWorld.GetInverse().GetTranspose();
+    Check(GfIsClose(normalWorld.TransformDir(GfVec3d(normals[0])).GetNormalized(), {1, 0, 0}, 1e-9)
+        && GfIsClose(normalWorld.TransformDir(GfVec3d(normals[4])).GetNormalized(), {0, 0, -1}, 1e-9),
+        "world normals on both sides of the shared edge");
+
+    // The parent's scale maps child translation (1,1,1) to (-2,3,4).
+    // Rz(90) sends the source +X probe to +Y. Each inherit mode scales it differently.
+    const auto scaled = root.AppendChild(TfToken("Scaled"));
+    const auto ignored = scaled.AppendChild(TfToken("IgnoreScale"));
+    const auto component = scaled.AppendChild(TfToken("ComponentScale"));
+    const auto ordinary = scaled.AppendChild(TfToken("OrdinaryScale"));
+    Check(GfIsClose(WorldPosition(stage, ignored), offset + GfVec3d(3, 1.5, -1), 1e-9), "scaled child origin");
+    Check(GfIsClose(WorldPosition(stage, ignored, {-1, 0, 0}), offset + GfVec3d(3, 2, -1), 1e-9),
+        "ignoring parent scale");
+    Check(GfIsClose(WorldPosition(stage, component, {-1, 0, 0}), offset + GfVec3d(3, 0.5, -1), 1e-9),
+        "componentwise parent scale");
+    Check(GfIsClose(WorldPosition(stage, ordinary, {-1, 0, 0}), offset + GfVec3d(3, 3, -1), 1e-9),
+        "ordinary parent scale");
+
+    // Applying the source pivots, offsets and Pre * Rx * Ry * inverse(Post)
+    // to a point (x,y,z) gives (x+2, 2y+6, 7-z) in source world space.
+    const auto pivots = root.AppendChild(TfToken("Pivots"));
+    Check(GfIsClose(WorldPosition(stage, pivots), offset + GfVec3d(1, 3, -3.5), 1e-9), "pivoted origin");
+    Check(GfIsClose(WorldPosition(stage, pivots, {-1, 2, 3}), offset + GfVec3d(1.5, 5, -2), 1e-9),
+        "Euler order, pre-rotation, inverse post-rotation and pivots");
+}
+
+void CheckStaticFixture(const std::string& fixture)
+{
+    const auto imported = UsdStage::Open(fixture);
+    Check(imported && imported->GetDefaultPrim().GetPath() == SdfPath("/Root"), "static FBX opens");
+    CheckStaticScene(imported, SdfPath("/Root"), GfVec3d(0));
+
+    const auto stage = UsdStage::CreateInMemory();
+    UsdGeomSetStageUpAxis(stage, UsdGeomTokens->y);
+    UsdGeomSetStageMetersPerUnit(stage, 1.0);
+    const GfVec3d offset(10, 0, 0);
+    const auto parent = UsdGeomXform::Define(stage, SdfPath("/Parent"));
+    Check(parent.AddTranslateOp().Set(offset), "static scene host translation");
+    const auto reference = stage->OverridePrim(SdfPath("/Parent/Reference"));
+    Check(reference.GetReferences().AddReference(fixture), "static scene reference");
+    CheckStaticScene(stage, reference.GetPath(), offset);
+    const auto payload = stage->OverridePrim(SdfPath("/Parent/Payload"));
+    Check(payload.GetPayloads().AddPayload(fixture), "static scene payload");
+    CheckStaticScene(stage, payload.GetPath(), offset);
+}
+
+void CheckInvalidScene(const fs::path& scratch, const std::string& fixture, const std::string& original,
+    const std::string& replacement, const std::string& diagnostic)
+{
+    auto invalid = fixture;
+    const auto marker = invalid.find(original);
+    Check(marker != std::string::npos, "invalid-scene fixture marker");
+    invalid.replace(marker, original.size(), replacement);
+    const auto path = scratch / "invalid-scene.fbx";
+    WriteFile(path, invalid);
+    const TfErrorMark mark;
+    const auto layer = SdfLayer::FindOrOpen(path.string());
+    const bool diagnosed = std::any_of(mark.begin(), mark.end(), [&](const TfError& error) {
+        return error.GetCommentary().find(diagnostic) != std::string::npos;
+    });
+    mark.Clear();
+    fs::remove(path);
+    Check(!layer && diagnosed, diagnostic.c_str());
 }
 
 void CheckComposition(const std::string& fixture)
@@ -179,6 +287,15 @@ int main(int argc, char** argv)
             && metadata->GetRootPrims().empty(), "metadata-only read");
         CheckComposition(fixture.string());
         CheckReload(fixture, scratch);
+        const auto staticScene = fixtures / "static-scene.fbx";
+        CheckStaticFixture(staticScene.string());
+        CheckStaticFixture((fixtures / "static-scene-binary.fbx").string());
+        const auto contents = ReadFile(staticScene);
+        CheckInvalidScene(scratch, contents, "0,1,2,-4,1,0,-5", "0,1,7,-4,1,0,-5", "Could not read FBX");
+        CheckInvalidScene(scratch, contents, "0,1,2,3,4,4,4", "0,1,2,3,7,4,4", "invalid normal index");
+        CheckInvalidScene(scratch, contents, "0,1,2,3,4,0,5", "0,1,2,3,4,0,7", "invalid UV index");
+        CheckInvalidScene(scratch, contents, "0.75,0.75", "1e50,0.75", "UV outside the finite USD texCoord2f range");
+        CheckInvalidScene(scratch, contents, "-2,3,4", "0,3,4", "could not represent the evaluated FBX transform");
 
         CheckTriangle(UsdStage::Open("fbxtest://memory.fbx"));
         std::vector<std::future<void>> workers;

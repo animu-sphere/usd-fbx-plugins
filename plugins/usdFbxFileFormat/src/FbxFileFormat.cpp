@@ -81,7 +81,7 @@ public:
 
 private:
     UsdFbxFileFormat()
-        : SdfFileFormat(TfToken("openstrata-fbx"), TfToken("0.0.1"), TfToken("usd"), "fbx")
+        : SdfFileFormat(TfToken("openstrata-fbx"), TfToken(FBX_PLUGIN_VERSION), TfToken("usd"), "fbx")
     {
     }
 };

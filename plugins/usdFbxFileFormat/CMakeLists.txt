@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 cmake_minimum_required(VERSION 3.22)
-project(usdFbxFileFormat VERSION 0.0.1 LANGUAGES C CXX)
-
 get_filename_component(FBX_WORKSPACE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${FBX_WORKSPACE_ROOT}/VERSION")
+file(STRINGS "${FBX_WORKSPACE_ROOT}/VERSION" FBX_VERSION LIMIT_COUNT 1)
+project(usdFbxFileFormat VERSION "${FBX_VERSION}" LANGUAGES C CXX)
+
 include("${FBX_WORKSPACE_ROOT}/cmake/OpenUSD.cmake")
 add_subdirectory("${FBX_WORKSPACE_ROOT}/libs/fbxCore" "${CMAKE_CURRENT_BINARY_DIR}/fbxCore")
 add_subdirectory("${FBX_WORKSPACE_ROOT}/libs/fbxUsdAuthoring" "${CMAKE_CURRENT_BINARY_DIR}/fbxUsdAuthoring")
 
 add_library(usdFbxFileFormat SHARED src/FbxFileFormat.cpp)
+target_compile_definitions(usdFbxFileFormat PRIVATE FBX_PLUGIN_VERSION="${PROJECT_VERSION}")
 target_link_libraries(usdFbxFileFormat PRIVATE fbxUsdAuthoring fbxCore)
 set_target_properties(usdFbxFileFormat PROPERTIES
     CXX_VISIBILITY_PRESET hidden
@@ -23,6 +26,8 @@ configure_file("${resource_dir}/plugInfo.json.in"
 install(TARGETS usdFbxFileFormat LIBRARY DESTINATION lib RUNTIME DESTINATION lib)
 install(FILES "${CMAKE_BINARY_DIR}/${resource_dir}/plugInfo.json" DESTINATION "${resource_dir}")
 install(FILES openstrata.plugin.yaml DESTINATION .)
-install(FILES "${FBX_WORKSPACE_ROOT}/LICENSE" DESTINATION share/licenses/usd-fbx-plugins)
-install(FILES "${FBX_WORKSPACE_ROOT}/third_party/ufbx/LICENSE"
-    DESTINATION share/licenses/usd-fbx-plugins/ufbx)
+# OpenStrata packages the plugin resource tree from the managed install.
+foreach(license_dir IN ITEMS share/licenses/usd-fbx-plugins "${resource_dir}/licenses")
+    install(FILES "${FBX_WORKSPACE_ROOT}/LICENSE" DESTINATION "${license_dir}")
+    install(FILES "${FBX_WORKSPACE_ROOT}/third_party/ufbx/LICENSE" DESTINATION "${license_dir}/ufbx")
+endforeach()

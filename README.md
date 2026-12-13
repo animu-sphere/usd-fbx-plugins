@@ -1,6 +1,6 @@
 # OpenUSD FBX Plugins
 
-Open FBX as a read-only OpenUSD layer using ufbx. The bootstrap imports static node transforms and polygon meshes into standard USD schemas. It supports editing through USD references, payloads, and overrides.
+Open FBX as a read-only OpenUSD layer using ufbx. The importer maps static node transforms, polygon meshes, normals, and UV sets to standard USD schemas. It supports editing through USD references, payloads, and overrides.
 
 ## Build and install
 
@@ -27,6 +27,8 @@ usdcat tests/fixtures/triangle.fbx -o triangle.usda
 ```
 
 With an OpenStrata CY2026 `usd` runtime for OpenUSD 26.08 installed, use `ost build` and `ost test` at the workspace root, or `ost plugin build plugins/usdFbxFileFormat` for a staged plugin bundle.
+
+The [release workflow](.github/workflows/release.yml) packages macOS arm64 builds for the pinned OpenStrata runtime. See the [release process](docs/architecture/WORKSPACE.md#releases) for tag and dry-run behavior.
 
 See the [capability matrix](docs/compatibility/CAPABILITY_MATRIX.md) for tested coverage, the [workspace guide](docs/architecture/WORKSPACE.md) for build and runtime details, and the [roadmap](docs/ROADMAP.md) for later milestones.
 
