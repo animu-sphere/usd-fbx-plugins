@@ -52,6 +52,9 @@ Objects: {
             P: "Lcl Translation", "Lcl Translation", "", "A", 50,0,0
         }
     }
+    Model: 104, "Model::Skeletons", "Null" {
+        Version: 232
+    }
     NodeAttribute: 110, "NodeAttribute::Hip", "LimbNode" {
         TypeFlags: "Skeleton"
     }
@@ -207,6 +210,7 @@ Connections: {
     C: "OO",101,0
     C: "OO",102,101
     C: "OO",103,102
+    C: "OO",104,0
     C: "OO",110,101
     C: "OO",111,103
     C: "OO",210,100

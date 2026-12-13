@@ -15,6 +15,7 @@
 #include <pxr/usd/usdGeom/mesh.h>
 #include <pxr/usd/usdGeom/metrics.h>
 #include <pxr/usd/usdGeom/primvarsAPI.h>
+#include <pxr/usd/usdGeom/scope.h>
 #include <pxr/usd/usdGeom/subset.h>
 #include <pxr/usd/usdGeom/xform.h>
 #include <pxr/usd/usdGeom/xformCache.h>
@@ -86,9 +87,14 @@ void CheckTriangle(const UsdStageRefPtr& stage)
 {
     Check(static_cast<bool>(stage), "could not open the FBX stage");
     Check(stage->GetDefaultPrim().GetPath() == SdfPath("/Root"), "default prim");
+    const auto scene = UsdGeomXform::Get(stage, SdfPath("/Root/Scene"));
+    bool resetsXformStack = false;
+    Check(stage->GetDefaultPrim().GetAllChildrenNames() == TfTokenVector{TfToken("Scene")} && scene
+            && scene.GetOrderedXformOps(&resetsXformStack).empty() && !resetsXformStack,
+        "Scene is the only child without resources and inherits the root transform");
     Check(UsdGeomGetStageUpAxis(stage) == UsdGeomTokens->y, "Y-up");
     Check(UsdGeomGetStageMetersPerUnit(stage) == 1.0, "meter units");
-    const auto base = SdfPath("/Root/Triangle");
+    const auto base = SdfPath("/Root/Scene/Triangle");
     const auto meshPath = base.AppendPath(SdfPath("Geometry/Mesh"));
     const auto mesh = UsdGeomMesh::Get(stage, meshPath);
     VtVec3fArray points;
@@ -131,7 +137,7 @@ void CheckUVSet(const UsdGeomMesh& mesh, const char* name, const char* sourceNam
 
 void CheckStaticScene(const UsdStageRefPtr& stage, const SdfPath& root, const GfVec3d& offset)
 {
-    const auto meshPath = root.AppendPath(SdfPath("Surface/Geometry/Mesh"));
+    const auto meshPath = root.AppendPath(SdfPath("Scene/Surface/Geometry/Mesh"));
     const auto mesh = UsdGeomMesh::Get(stage, meshPath);
     VtVec3fArray points, normals;
     VtIntArray counts, indices;
@@ -164,7 +170,7 @@ void CheckStaticScene(const UsdStageRefPtr& stage, const SdfPath& root, const Gf
 
     // The parent's scale maps child translation (1,1,1) to (-2,3,4).
     // Rz(90) sends the source +X probe to +Y. Each inherit mode scales it differently.
-    const auto scaled = root.AppendChild(TfToken("Scaled"));
+    const auto scaled = root.AppendPath(SdfPath("Scene/Scaled"));
     const auto ignored = scaled.AppendChild(TfToken("IgnoreScale"));
     const auto component = scaled.AppendChild(TfToken("ComponentScale"));
     const auto ordinary = scaled.AppendChild(TfToken("OrdinaryScale"));
@@ -179,7 +185,7 @@ void CheckStaticScene(const UsdStageRefPtr& stage, const SdfPath& root, const Gf
 
     // Applying the source pivots, offsets and Pre * Rx * Ry * inverse(Post)
     // to a point (x,y,z) gives (x+2, 2y+6, 7-z) in source world space.
-    const auto pivots = root.AppendChild(TfToken("Pivots"));
+    const auto pivots = root.AppendPath(SdfPath("Scene/Pivots"));
     Check(GfIsClose(WorldPosition(stage, pivots), offset + GfVec3d(1, 3, -3.5), 1e-9), "pivoted origin");
     Check(GfIsClose(WorldPosition(stage, pivots, {-1, 2, 3}), offset + GfVec3d(1.5, 5, -2), 1e-9),
         "Euler order, pre-rotation, inverse post-rotation and pivots");
@@ -234,7 +240,7 @@ void CheckUnmappedUVs(const fs::path& scratch, std::string fixture)
     WriteFile(path, fixture);
     const auto stage = UsdStage::Open(path.string());
     Check(static_cast<bool>(stage), "unmapped UV corners preserve the mesh");
-    const auto mesh = UsdGeomMesh::Get(stage, SdfPath("/Root/Surface/Geometry/Mesh"));
+    const auto mesh = UsdGeomMesh::Get(stage, SdfPath("/Root/Scene/Surface/Geometry/Mesh"));
     CheckUVSet(mesh, "st", "Main UV",
         {{0, 0}, {1, 0}, {1, 1}, {0, 1}, {0.25f, 0.25f}, {0.75f, 0.75f}, {0, 0}}, {0, 3, 2, 1, 4, 6, 0});
     const auto uv = UsdGeomPrimvarsAPI(mesh).GetPrimvar(TfToken("st"));
@@ -251,7 +257,7 @@ void CheckComposition(const std::string& fixture)
     Check(parent.AddTranslateOp().Set(GfVec3d(10, 0, 0)), "parent translation");
     const auto reference = stage->OverridePrim(SdfPath("/Parent/Referenced"));
     Check(reference.GetReferences().AddReference(fixture), "default-prim reference");
-    const auto meshPath = SdfPath("/Parent/Referenced/Triangle/Geometry/Mesh");
+    const auto meshPath = SdfPath("/Parent/Referenced/Scene/Triangle/Geometry/Mesh");
     Check(GfIsClose(WorldPosition(stage, meshPath), {11, 0, -0.5}, 1e-9), "reference transform");
     const auto over = stage->OverridePrim(meshPath);
     Check(UsdGeomImageable(over).CreateVisibilityAttr().Set(UsdGeomTokens->invisible), "USD override");
@@ -259,7 +265,7 @@ void CheckComposition(const std::string& fixture)
     const auto payload = stage->OverridePrim(SdfPath("/Payload"));
     stage->Unload(payload.GetPath());
     Check(payload.GetPayloads().AddPayload(fixture), "default-prim payload");
-    const auto payloadMesh = SdfPath("/Payload/Triangle/Geometry/Mesh");
+    const auto payloadMesh = SdfPath("/Payload/Scene/Triangle/Geometry/Mesh");
     Check(!stage->GetPrimAtPath(payloadMesh), "payload starts unloaded");
     stage->Load(payload.GetPath());
     Check(GfIsClose(WorldPosition(stage, payloadMesh), {1, 0, -0.5}, 1e-9), "payload transform");
@@ -280,13 +286,14 @@ void CheckReload(const fs::path& fixture, const fs::path& scratch)
     WriteFile(path, changed);
     const auto layer = stage->GetRootLayer();
     Check(layer->Reload(true), "valid reload");
-    Check(GfIsClose(WorldPosition(stage, SdfPath("/Root/Triangle")), {2, 0, 0}, 1e-9), "reloaded values");
+    Check(
+        GfIsClose(WorldPosition(stage, SdfPath("/Root/Scene/Triangle")), {2, 0, 0}, 1e-9), "reloaded values");
 
     WriteFile(path, "truncated input");
     const TfErrorMark mark;
     Check(!layer->Reload(true) && !mark.IsClean(), "invalid reload reports failure");
     mark.Clear();
-    Check(GfIsClose(WorldPosition(stage, SdfPath("/Root/Triangle")), {2, 0, 0}, 1e-9),
+    Check(GfIsClose(WorldPosition(stage, SdfPath("/Root/Scene/Triangle")), {2, 0, 0}, 1e-9),
         "invalid reload keeps the previous layer");
     fs::remove(path);
 }
@@ -308,7 +315,7 @@ void CheckTravelAnimation(const UsdStageRefPtr& stage)
             && stage->GetEndTimeCode() == 11.25 && stage->GetFramesPerSecond() == 30
             && stage->GetTimeCodesPerSecond() == 30,
         "source frame rate and nonzero fractional playback range");
-    const SdfPath mover("/Root/Mover");
+    const SdfPath mover("/Root/Scene/Mover");
     const auto geometry = mover.AppendChild(TfToken("Geometry"));
     const auto compensated = mover.AppendChild(TfToken("Compensated"));
     const auto regular = mover.AppendChild(TfToken("Regular"));
@@ -342,7 +349,7 @@ void CheckAnimation(const fs::path& fixture, const fs::path& scratch)
             && metadata->GetTimeCodesPerSecond() == 30 && metadata->GetFramesPerSecond() == 30,
         "metadata-only animation timing");
 
-    const SdfPath mover("/Root/Mover");
+    const SdfPath mover("/Root/Scene/Mover");
     const auto travel = UsdStage::Open(
         SdfLayer::CreateIdentifier(file, {{"sampleRate", "20"}, {"animationStack", "Travel"}}));
     Check(travel && travel->GetTimeCodesPerSecond() == 30 && travel->GetStartTimeCode() == 7.5
@@ -378,11 +385,11 @@ void CheckAnimation(const fs::path& fixture, const fs::path& scratch)
     Check(reference.GetReferences().AddReference(turnId, SdfPath(), SdfLayerOffset(10, 2)),
         "named animation reference with offset and scale");
     Check(payload.GetPayloads().AddPayload(file), "default animation payload");
-    CheckAnimationSamples(host, SdfPath("/Reference/Mover"), {4, 7, 10});
-    Check(GfIsClose(WorldPosition(host, SdfPath("/Reference/Mover"), {100, 0, 0}, 7),
+    CheckAnimationSamples(host, SdfPath("/Reference/Scene/Mover"), {4, 7, 10});
+    Check(GfIsClose(WorldPosition(host, SdfPath("/Reference/Scene/Mover"), {100, 0, 0}, 7),
               {1 + diagonal, 0, -diagonal}, 1e-9),
         "referenced samples follow USD time-code units and layer offset");
-    Check(GfIsClose(WorldPosition(host, SdfPath("/Payload/Mover"), {0, 0, 0}, 9), {2.5, 0, 0}, 1e-9)
+    Check(GfIsClose(WorldPosition(host, SdfPath("/Payload/Scene/Mover"), {0, 0, 0}, 9), {2.5, 0, 0}, 1e-9)
             && !host->HasAuthoredTimeCodeRange(),
         "payload samples retime into the host with its own playback range");
 
@@ -451,15 +458,17 @@ void CheckSkinnedPoints(const UsdStageRefPtr& stage, const SdfPath& rootPath, co
     const auto root = UsdSkelRoot::Get(stage, rootPath);
     UsdSkelCache cache;
     Check(root && cache.Populate(root, UsdPrimDefaultPredicate), "populate the character SkelRoot");
-    const auto meshPath = rootPath.AppendPath(SdfPath("Skin/Geometry/Mesh"));
+    const auto meshPath = rootPath.AppendPath(SdfPath("Scene/Skin/Geometry/Mesh"));
     const auto mesh = UsdGeomMesh::Get(stage, meshPath);
     const auto skin = cache.GetSkinningQuery(mesh.GetPrim());
     const UsdSkelBindingAPI binding(mesh.GetPrim());
     const auto skeleton = binding.GetInheritedSkeleton();
     const auto skeletonQuery = cache.GetSkelQuery(skeleton);
+    const auto scopePath = rootPath.AppendChild(TfToken("Skeletons"));
     Check(mesh.GetPrim().HasAPI<UsdSkelBindingAPI>() && skin && skeletonQuery
-            && skeleton.GetPath().HasPrefix(rootPath),
-        "skin binding resolves inside the composed character");
+            && UsdGeomScope::Get(stage, scopePath) && skeleton.GetPath().GetParentPath() == scopePath
+            && UsdGeomXform::Get(stage, rootPath.AppendPath(SdfPath("Scene/Skeletons"))),
+        "skin binding resolves in the fixed scope alongside a colliding source model");
     CheckMaterialBinding(stage, meshPath, rootPath.AppendPath(SdfPath("Materials/Material_0")));
     Check(skeletonQuery.GetJointOrder()
             == VtTokenArray({TfToken("Hip"), TfToken("Hip/Spacer"), TfToken("Hip/Spacer/Knee"),
@@ -523,7 +532,7 @@ void CheckSkinning(const fs::path& fixture, const fs::path& scratch)
     const auto disabled = UsdStage::Open(SdfLayer::CreateIdentifier(file, {{"skinning", "false"}}));
     Check(disabled && disabled->GetDefaultPrim().IsA<UsdGeomXform>()
             && !disabled->GetPrimAtPath(SdfPath("/Root/Skeletons"))
-            && GfIsClose(WorldPosition(disabled, SdfPath("/Root/Skin/Geometry/Mesh"), {0, 0, 0}, 10.5),
+            && GfIsClose(WorldPosition(disabled, SdfPath("/Root/Scene/Skin/Geometry/Mesh"), {0, 0, 0}, 10.5),
                 {2.6, 0, 0}, 1e-9),
         "skinning opt-out retains mesh and transform animation");
 
@@ -555,7 +564,7 @@ void CheckSkinning(const fs::path& fixture, const fs::path& scratch)
     WriteFile(unsupportedPath, unsupported);
     const auto undeformed = UsdStage::Open(unsupportedPath.string());
     Check(undeformed && undeformed->GetDefaultPrim().IsA<UsdGeomXform>()
-            && undeformed->GetPrimAtPath(SdfPath("/Root/Skin/Geometry/Mesh")),
+            && undeformed->GetPrimAtPath(SdfPath("/Root/Scene/Skin/Geometry/Mesh")),
         "unsupported additively skinned mesh opens undeformed");
 }
 
@@ -564,7 +573,7 @@ void CheckBlendShapePoints(const UsdStageRefPtr& stage, const SdfPath& rootPath,
     const GfVec3d& offset = GfVec3d(0), float expectedInbetweenWeight = 0.5f)
 {
     const auto root = UsdSkelRoot::Get(stage, rootPath);
-    const auto meshPath = rootPath.AppendPath(SdfPath("Face/Geometry/Mesh"));
+    const auto meshPath = rootPath.AppendPath(SdfPath("Scene/Face/Geometry/Mesh"));
     const auto mesh = UsdGeomMesh::Get(stage, meshPath);
     CheckMaterialBinding(stage, meshPath, rootPath.AppendPath(SdfPath("Materials/Material_0")));
     UsdSkelCache cache;
@@ -573,10 +582,12 @@ void CheckBlendShapePoints(const UsdStageRefPtr& stage, const SdfPath& rootPath,
     const UsdSkelBindingAPI binding(mesh.GetPrim());
     const auto skeleton = binding.GetInheritedSkeleton();
     const auto skeletonQuery = cache.GetSkelQuery(skeleton);
+    const auto skeletonParent =
+        skinned ? rootPath.AppendChild(TfToken("Skeletons")) : meshPath.GetParentPath();
     Check(mesh.GetPrim().HasAPI<UsdSkelBindingAPI>() && skin && skin.HasBlendShapes()
             && skin.HasJointInfluences() == skinned && skeletonQuery
-            && skeleton.GetPath().HasPrefix(rootPath),
-        "facial animation binding resolves inside the composed character");
+            && skeleton.GetPath().GetParentPath() == skeletonParent,
+        "facial animation binds to a joint skeleton or a local morph-only skeleton");
     const auto animation = skeletonQuery.GetAnimQuery();
     const auto& shapeOrder = animation.GetBlendShapeOrder();
     VtTokenArray meshShapeOrder;
@@ -646,7 +657,7 @@ void CheckBlendShapes(const fs::path& fixture, const fs::path& scratch)
 
     const auto disabled = UsdStage::Open(SdfLayer::CreateIdentifier(file, {{"blendShapes", "false"}}));
     Check(disabled, "blend shape opt-out opens");
-    const auto disabledMesh = disabled->GetPrimAtPath(SdfPath("/Root/Face/Geometry/Mesh"));
+    const auto disabledMesh = disabled->GetPrimAtPath(SdfPath("/Root/Scene/Face/Geometry/Mesh"));
     const UsdSkelBindingAPI disabledBinding(disabledMesh);
     const auto disabledSkeleton = disabledBinding.GetInheritedSkeleton();
     Check(disabledSkeleton && !disabledBinding.GetBlendShapesAttr().HasAuthoredValue()
@@ -693,7 +704,7 @@ void CheckBlendShapes(const fs::path& fixture, const fs::path& scratch)
 void CheckSceneElements(const UsdStageRefPtr& stage, const SdfPath& root, const GfVec3d& offset = GfVec3d(0))
 {
     Check(stage, "open the scene fixture");
-    const auto perspectivePath = root.AppendPath(SdfPath("Perspective/Camera"));
+    const auto perspectivePath = root.AppendPath(SdfPath("Scene/Perspective/Camera"));
     const auto perspective = UsdGeomCamera::Get(stage, perspectivePath);
     Check(static_cast<bool>(perspective), "perspective camera schema");
     const auto camera = perspective.GetCamera(UsdTimeCode::Default());
@@ -710,11 +721,11 @@ void CheckSceneElements(const UsdStageRefPtr& stage, const SdfPath& root, const 
         "perspective camera position and optical axes");
     Check(GfIsClose(
               WorldPosition(stage, perspectivePath, GfVec3d(0), 11.25), GfVec3d(1.8, 3, -2) + offset, 1e-8)
-            && GfIsClose(WorldPosition(stage, root.AppendPath(SdfPath("Perspective/Camera_1"))),
+            && GfIsClose(WorldPosition(stage, root.AppendPath(SdfPath("Scene/Perspective/Camera_1"))),
                 GfVec3d(1, 4, -2) + offset, 1e-8),
         "animated camera geometry and independent FBX child");
 
-    const auto ortho = UsdGeomCamera::Get(stage, root.AppendPath(SdfPath("Ortho/Camera")));
+    const auto ortho = UsdGeomCamera::Get(stage, root.AppendPath(SdfPath("Scene/Scene/Ortho/Camera")));
     Check(static_cast<bool>(ortho), "orthographic camera schema");
     const auto orthoCamera = ortho.GetCamera(UsdTimeCode::Default());
     Check(orthoCamera.GetProjection() == GfCamera::Orthographic
@@ -722,7 +733,7 @@ void CheckSceneElements(const UsdStageRefPtr& stage, const SdfPath& root, const 
             && orthoCamera.GetClippingRange() == GfRange1f(0.1f, 50.0f),
         "orthographic meter view size and clipping range");
 
-    const auto sunPath = root.AppendPath(SdfPath("Sun/Light"));
+    const auto sunPath = root.AppendPath(SdfPath("Scene/Sun/Light"));
     const auto sun = UsdLuxDistantLight::Get(stage, sunPath);
     const UsdLuxLightAPI sunInputs(sun.GetPrim());
     GfVec3f color;
@@ -736,7 +747,7 @@ void CheckSceneElements(const UsdStageRefPtr& stage, const SdfPath& root, const 
     Check(GfIsClose(WorldPosition(stage, sunPath, GfVec3d(0, 0, -100)) - offset, GfVec3d(0, 0, 1), 1e-8),
         "directional light emission axis");
 
-    const auto spotPath = root.AppendPath(SdfPath("Spot/Light"));
+    const auto spotPath = root.AppendPath(SdfPath("Scene/Scene/Spot/Light"));
     const auto spot = UsdLuxSphereLight::Get(stage, spotPath);
     const UsdLuxShapingAPI shaping(spot.GetPrim());
     Check(spot && shaping && spot.GetTreatAsPointAttr().Get(&enabled) && enabled
@@ -745,35 +756,40 @@ void CheckSceneElements(const UsdStageRefPtr& stage, const SdfPath& root, const 
         "spot light cone and point emitter");
     Check(GfIsClose(WorldPosition(stage, spotPath, GfVec3d(0, 0, -100)) - offset, GfVec3d(1, 0, 0), 1e-8),
         "rotated spot emission axis");
-    const auto point = UsdLuxSphereLight::Get(stage, root.AppendPath(SdfPath("Point/Light")));
+    const auto lightChild = spotPath.GetParentPath().AppendChild(TfToken("Light_1"));
+    Check(static_cast<bool>(UsdGeomXform::Get(stage, lightChild)),
+        "the light attachment and a colliding source child stay under their FBX model");
+    const auto point = UsdLuxSphereLight::Get(stage, root.AppendPath(SdfPath("Scene/Point/Light")));
     Check(point && point.GetTreatAsPointAttr().Get(&enabled) && enabled
             && UsdLuxLightAPI(point.GetPrim()).GetIntensityAttr().Get(&intensity) && intensity == 0.0f,
         "disabled point light");
-    const auto globe = UsdLuxSphereLight::Get(stage, root.AppendPath(SdfPath("Globe/Light")));
-    Check(UsdLuxRectLight::Get(stage, root.AppendPath(SdfPath("Panel/Light"))) && globe
+    const auto globe = UsdLuxSphereLight::Get(stage, root.AppendPath(SdfPath("Scene/Globe/Light")));
+    Check(UsdLuxRectLight::Get(stage, root.AppendPath(SdfPath("Scene/Panel/Light"))) && globe
             && globe.GetTreatAsPointAttr().Get(&enabled) && !enabled
-            && stage->GetPrimAtPath(root.AppendChild(TfToken("Volume")))
-            && !stage->GetPrimAtPath(root.AppendPath(SdfPath("Volume/Light"))),
+            && stage->GetPrimAtPath(root.AppendPath(SdfPath("Scene/Volume")))
+            && !stage->GetPrimAtPath(root.AppendPath(SdfPath("Scene/Volume/Light"))),
         "rectangular and spherical area lights and skipped volume emitter");
 }
 
 void CheckSceneInstances(
     const UsdStageRefPtr& stage, const SdfPath& root, bool instanced, const GfVec3d& offset = GfVec3d(0))
 {
-    const auto first = stage->GetPrimAtPath(root.AppendPath(SdfPath("First/Geometry")));
-    const auto second = stage->GetPrimAtPath(root.AppendPath(SdfPath("Second/Geometry")));
+    const auto first = stage->GetPrimAtPath(root.AppendPath(SdfPath("Scene/First/Geometry")));
+    const auto second = stage->GetPrimAtPath(root.AppendPath(SdfPath("Scene/Second/Geometry")));
     const auto firstMesh = UsdGeomMesh(first.GetChild(TfToken("Mesh")));
     const auto secondMesh = UsdGeomMesh(second.GetChild(TfToken("Mesh")));
     Check(first && second && firstMesh && secondMesh && first.IsInstance() == instanced
             && second.IsInstance() == instanced && firstMesh.GetPrim().IsInstanceProxy() == instanced,
         "shared mesh instance and proxy");
+    const auto sourceScope = UsdGeomScope::Get(stage, root.AppendChild(TfToken("__Prototypes")));
     if (instanced) {
         Check(first.GetPrototype() == second.GetPrototype() && first.GetPrototype(),
             "both meshes use a single native prototype");
-        Check(stage->GetPrimAtPath(root.AppendChild(TfToken("MeshPrototypes_1"))).IsAbstract(),
-            "mesh source scope stays abstract");
+        Check(sourceScope && sourceScope.GetPrim().IsAbstract(), "fixed mesh source scope stays abstract");
+    } else {
+        Check(!sourceScope, "expanded meshes do not need a prototype scope");
     }
-    Check(static_cast<bool>(UsdGeomXform::Get(stage, root.AppendChild(TfToken("MeshPrototypes")))),
+    Check(static_cast<bool>(UsdGeomXform::Get(stage, root.AppendPath(SdfPath("Scene/__Prototypes")))),
         "prototype scope name collision preserves the source model");
     VtVec3fArray points;
     VtIntArray indices;
@@ -785,7 +801,7 @@ void CheckSceneInstances(
               GfVec3d(2, 0.5, 0) + offset, 1e-8)
             && GfIsClose(WorldPosition(stage, secondMesh.GetPath(), GfVec3d(100, 0, 0)),
                 GfVec3d(1, 1, -2) + offset, 1e-8)
-            && GfIsClose(WorldPosition(stage, root.AppendPath(SdfPath("First/Child"))),
+            && GfIsClose(WorldPosition(stage, root.AppendPath(SdfPath("Scene/First/Child"))),
                 GfVec3d(1, 0, 0) + offset, 1e-8),
         "instance model and geometry transforms remain independent");
     CheckMaterialBinding(stage, firstMesh.GetPath(), root.AppendPath(SdfPath("Materials/Material_0")));
@@ -813,21 +829,37 @@ void CheckScene(const fs::path& fixture, const fs::path& scratch)
         CheckSceneElements(host, composedRoot, offset);
         CheckSceneInstances(host, composedRoot, true, offset);
     }
-    const auto firstGeometry = reference.GetPath().AppendPath(SdfPath("First/Geometry"));
+    const auto firstGeometry = reference.GetPath().AppendPath(SdfPath("Scene/First/Geometry"));
     const auto firstInstance = host->GetPrimAtPath(firstGeometry);
     const auto secondInstance =
-        host->GetPrimAtPath(reference.GetPath().AppendPath(SdfPath("Second/Geometry")));
+        host->GetPrimAtPath(reference.GetPath().AppendPath(SdfPath("Scene/Second/Geometry")));
     Check(firstInstance.SetInstanceable(false) && !firstInstance.IsInstance() && secondInstance.IsInstance()
             && !firstInstance.GetChild(TfToken("Mesh")).IsInstanceProxy(),
         "USD override makes one shared mesh editable");
 
+    const auto opticPaths = {SdfPath("Scene/Perspective/Camera"), SdfPath("Scene/Scene/Spot/Light")};
+    for (const auto& relativePath : opticPaths) {
+        const auto attachment = reference.GetPath().AppendPath(relativePath);
+        const auto modelPath = attachment.GetParentPath();
+        const auto position = WorldPosition(host, attachment);
+        const UsdGeomXform model(host->GetPrimAtPath(modelPath));
+        GfMatrix4d matrix;
+        bool resetsXformStack = false;
+        Check(model.GetLocalTransformation(&matrix, &resetsXformStack) && !resetsXformStack,
+            "read composed optic model transform");
+        matrix.SetTranslateOnly(matrix.ExtractTranslation() + GfVec3d(100, 0, 0));
+        Check(model.MakeMatrixXform().Set(matrix)
+                && GfIsClose(WorldPosition(host, attachment), position + GfVec3d(1, 0, 0), 1e-8),
+            "camera and light attachments follow USD overrides on their models");
+    }
+
     const auto disabled = UsdStage::Open(SdfLayer::CreateIdentifier(
         file, {{"cameras", "false"}, {"lights", "false"}, {"instancing", "false"}}));
-    Check(disabled && UsdGeomXform::Get(disabled, SdfPath("/Root/Perspective/Camera"))
-            && !disabled->GetPrimAtPath(SdfPath("/Root/Ortho/Camera"))
-            && !disabled->GetPrimAtPath(SdfPath("/Root/Sun/Light"))
-            && !disabled->GetPrimAtPath(SdfPath("/Root/MeshPrototypes_1")),
-        "disable camera, light, and instance authoring");
+    Check(disabled && !disabled->GetPrimAtPath(SdfPath("/Root/Scene/Perspective/Camera"))
+            && !disabled->GetPrimAtPath(SdfPath("/Root/Scene/Scene/Spot/Light"))
+            && UsdGeomXform::Get(disabled, SdfPath("/Root/Scene/Perspective/Camera_1"))
+            && UsdGeomXform::Get(disabled, SdfPath("/Root/Scene/Scene/Spot/Light_1")),
+        "disabling optics only removes the generated attachments, preserving source child paths");
     CheckSceneInstances(disabled, root, false);
 
     const auto exported = scratch / "scene.usdc";
@@ -848,7 +880,8 @@ void CheckScene(const fs::path& fixture, const fs::path& scratch)
     WriteFile(alternate, leftHandedFov);
     const auto alternateStage = UsdStage::Open(alternate.string());
     Check(alternateStage, "open a left-handed scene with a field-of-view camera");
-    const auto alternateCamera = UsdGeomCamera::Get(alternateStage, SdfPath("/Root/Perspective/Camera"));
+    const auto alternateCamera =
+        UsdGeomCamera::Get(alternateStage, SdfPath("/Root/Scene/Perspective/Camera"));
     Check(static_cast<bool>(alternateCamera), "read the field-of-view camera");
     const auto frustum = alternateCamera.GetCamera(UsdTimeCode::Default()).GetFrustum();
     Check(std::abs(frustum.GetWindow().GetMax()[0] - std::sqrt(1.0 / 3.0)) < 1e-6
@@ -868,8 +901,8 @@ void CheckLookBindings(const UsdStageRefPtr& stage, const SdfPath& root)
     Check(static_cast<bool>(stage), "open the look fixture");
     const auto paint = root.AppendPath(SdfPath("Materials/Material_0"));
     const auto coat = root.AppendPath(SdfPath("Materials/Material_1"));
-    const auto panel = root.AppendPath(SdfPath("Panel/Geometry/Mesh"));
-    const auto shared = root.AppendPath(SdfPath("SharedPanel/Geometry/Mesh"));
+    const auto panel = root.AppendPath(SdfPath("Scene/Panel/Geometry/Mesh"));
+    const auto shared = root.AppendPath(SdfPath("Scene/SharedPanel/Geometry/Mesh"));
     const auto panelMesh = UsdGeomMesh::Get(stage, panel);
     Check(!panelMesh.GetPrim().IsInstanceProxy() && !stage->GetPrimAtPath(shared).IsInstanceProxy(),
         "face material partitions stay editable on both FBX models");
@@ -887,10 +920,10 @@ void CheckLookBindings(const UsdStageRefPtr& stage, const SdfPath& root)
         CheckMaterialBinding(stage, subset.GetPath(), slot == 0 ? paint : coat);
         CheckMaterialBinding(stage, shared.AppendChild(name), slot == 0 ? coat : paint);
     }
-    CheckMaterialBinding(stage, root.AppendPath(SdfPath("Triangle/Geometry/Mesh")),
+    CheckMaterialBinding(stage, root.AppendPath(SdfPath("Scene/Triangle/Geometry/Mesh")),
         root.AppendPath(SdfPath("Materials/Material_0_1")));
     const auto metal = root.AppendPath(SdfPath("Materials/Material_2"));
-    CheckMaterialBinding(stage, root.AppendPath(SdfPath("Metal/Geometry/Mesh")), metal);
+    CheckMaterialBinding(stage, root.AppendPath(SdfPath("Scene/Metal/Geometry/Mesh")), metal);
     const auto surface = UsdShadeMaterial::Get(stage, coat).ComputeSurfaceSource();
     TfToken id;
     float roughness = 0.0f;
@@ -1076,10 +1109,11 @@ void CheckLookDevelopment(const fs::path& fixtures, const fs::path& scratch)
     changed.insert(changed.find("    C: \"OO\",300,100"), "    C: \"OO\",104,0\n");
     WriteFile(moved, changed);
     Check(movedStage->GetRootLayer()->Reload(true)
-            && movedStage->GetPrimAtPath(SdfPath("/Root/Materials")).GetTypeName() == TfToken("Xform"),
-        "material scope does not rename a colliding FBX model");
-    const SdfPath paint("/Root/Materials_1/Material_0");
-    CheckMaterialBinding(movedStage, SdfPath("/Root/Panel/Geometry/Mesh/Material_0"), paint);
+            && UsdGeomScope::Get(movedStage, SdfPath("/Root/Materials"))
+            && UsdGeomXform::Get(movedStage, SdfPath("/Root/Scene/Materials")),
+        "fixed material scope and colliding source model both exist");
+    const SdfPath paint("/Root/Materials/Material_0");
+    CheckMaterialBinding(movedStage, SdfPath("/Root/Scene/Panel/Geometry/Mesh/Material_0"), paint);
     Check(!movedStage->GetPrimAtPath(paint.AppendPath(SdfPath("preview/diffuseColorTexture"))),
         "asset path outside the layer directory is omitted");
     fs::remove_all(moveDir);

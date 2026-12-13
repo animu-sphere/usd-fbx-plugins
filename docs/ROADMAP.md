@@ -9,6 +9,7 @@
 | [v0.4.0 Character](releases/v0.4.0.md) | UsdSkel mapping with independent bind, rest, and deformation checks. |
 | [v0.5.0 Facial animation](releases/v0.5.0.md) | Blend shapes, in-betweens, and weight animation. |
 | [v0.6.0 Scene](releases/v0.6.0.md) | Cameras, lights, and instancing. |
+| [v0.6.1 Prim layout](releases/v0.6.1.md) | Preserve the model hierarchy under `/Root/Scene` and give generated resources fixed paths under `/Root`. |
 | v0.7.0 Advanced materials | MaterialX and OpenPBR, with documented approximations. |
 | v0.8.0 Motion interoperability | Multiple takes and motion interoperability tests. |
 | v0.9.0 Production hardening | Security, performance, and wider DCC and runtime coverage. |
