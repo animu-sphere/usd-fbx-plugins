@@ -1,0 +1,6 @@
+build*/
+.strata/
+/strata.lock
+/CMakeUserPresets.json
+__pycache__/
+CMakeUserPresets.json

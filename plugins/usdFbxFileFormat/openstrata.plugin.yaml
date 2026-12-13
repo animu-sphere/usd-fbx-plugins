@@ -1,0 +1,16 @@
+manifest:
+  schema: openstrata.plugin/v1alpha1
+plugin:
+  name: usdFbxFileFormat
+  version: 0.0.1
+  kind: usd-fileformat
+license: Apache-2.0
+runtime:
+  openusd: "==26.08"
+  cxx_abi: inherit
+provides:
+  - usd-fileformat:fbx
+requires:
+  capabilities: [usd-stage-read]
+usd:
+  plug_info: plugin/resources/usdFbxFileFormat/plugInfo.json

@@ -1,0 +1,17 @@
+# Roadmap
+
+| Milestone | Exit criteria |
+|---|---|
+| v0.0.1 Bootstrap | Fixed ufbx revision, CMake and OpenStrata builds, plugin discovery, and a real `Usd.Stage.Open` test. |
+| v0.1.0 Static scene | Numeric tests for hierarchy, transform edge cases, topology, normals, UVs, and composition, with broader ASCII and binary coverage. |
+| v0.2.0 Look development | Preview Surface, external textures, and a verified embedded-media resolution strategy. |
+| v0.3.0 Animation | Animation stack selection, transform sampling, and time-range verification. |
+| v0.4.0 Character | UsdSkel mapping with independent bind, rest, and deformation checks. |
+| v0.5.0 Facial animation | Blend shapes, in-betweens, and weight animation. |
+| v0.6.0 Scene | Cameras, lights, and instancing. |
+| v0.7.0 Advanced materials | MaterialX and OpenPBR, with documented approximations. |
+| v0.8.0 Motion interoperability | Multiple takes and motion interoperability tests. |
+| v0.9.0 Production hardening | Security, performance, and wider DCC and runtime coverage. |
+| v1.0.0 Stable import | Public contracts, regression tests, and verified distribution artifacts. |
+
+Testing, diagnostics, and input validation progress alongside each milestone.

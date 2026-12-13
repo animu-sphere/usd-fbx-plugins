@@ -1,0 +1,19 @@
+{
+  "Plugins": [
+    {
+      "Type": "library",
+      "Name": "FbxTestResolver",
+      "Root": ".",
+      "LibraryPath": "@FBX_TEST_RESOLVER_NAME@",
+      "ResourcePath": ".",
+      "Info": {
+        "Types": {
+          "FbxTestResolver": {
+            "bases": ["ArResolver"],
+            "uriSchemes": ["fbxtest"]
+          }
+        }
+      }
+    }
+  ]
+}

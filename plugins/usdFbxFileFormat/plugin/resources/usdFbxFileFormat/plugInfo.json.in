@@ -1,0 +1,26 @@
+{
+  "Plugins": [
+    {
+      "Type": "library",
+      "Name": "usdFbxFileFormat",
+      "Root": ".",
+      "LibraryPath": "../../../lib/@FBX_LIBRARY_NAME@",
+      "ResourcePath": ".",
+      "Info": {
+        "Types": {
+          "UsdFbxFileFormat": {
+            "bases": ["SdfFileFormat"],
+            "displayName": "FBX",
+            "extensions": ["fbx"],
+            "formatId": "openstrata-fbx",
+            "target": "usd",
+            "primary": true,
+            "supportsReading": true,
+            "supportsWriting": false,
+            "supportsEditing": false
+          }
+        }
+      }
+    }
+  ]
+}

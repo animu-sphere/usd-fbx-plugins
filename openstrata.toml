@@ -1,0 +1,10 @@
+[project]
+name = "usd-fbx-plugins"
+version = "0.0.1"
+
+[requires]
+platform = "cy2026"
+profile = "usd"
+
+[workspace]
+members = ["plugins/usdFbxFileFormat"]
