@@ -50,6 +50,8 @@ public:
                 }
             } else if (key == "skinning" && (value == "true" || value == "false")) {
                 options.skinning = value == "true";
+            } else if (key == "blendShapes" && (value == "true" || value == "false")) {
+                options.blendShapes = value == "true";
             } else {
                 TF_RUNTIME_ERROR("FBX '%s' has an unknown or invalid file format argument '%s'",
                     resolvedPath.c_str(), key.c_str());

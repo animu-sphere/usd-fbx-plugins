@@ -7,7 +7,7 @@
 | [v0.2.0 Look development](releases/v0.2.0.md) | Preview Surface, external textures, and a verified embedded-media resolution strategy. |
 | [v0.3.0 Animation](releases/v0.3.0.md) | Animation stack selection, transform sampling, and time-range verification. |
 | [v0.4.0 Character](releases/v0.4.0.md) | UsdSkel mapping with independent bind, rest, and deformation checks. |
-| v0.5.0 Facial animation | Blend shapes, in-betweens, and weight animation. |
+| [v0.5.0 Facial animation](releases/v0.5.0.md) | Blend shapes, in-betweens, and weight animation. |
 | v0.6.0 Scene | Cameras, lights, and instancing. |
 | v0.7.0 Advanced materials | MaterialX and OpenPBR, with documented approximations. |
 | v0.8.0 Motion interoperability | Multiple takes and motion interoperability tests. |

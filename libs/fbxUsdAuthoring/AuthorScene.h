@@ -14,6 +14,7 @@ namespace fbx {
 struct ImportOptions {
     AnimationOptions animation;
     bool skinning = true;
+    bool blendShapes = true;
 };
 
 PXR_NS::SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const ImportOptions& options,

@@ -6,15 +6,12 @@
 
 #include <pxr/base/tf/diagnostic.h>
 #include <pxr/usd/sdf/primSpec.h>
-#include <pxr/usd/sdf/relationshipSpec.h>
 #include <pxr/usd/sdf/schema.h>
-#include <pxr/usd/usd/tokens.h>
 #include <pxr/usd/usdGeom/tokens.h>
 #include <pxr/usd/usdSkel/tokens.h>
 #include <pxr/usd/usdSkel/utils.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <string_view>
 #include <unordered_map>
@@ -120,40 +117,6 @@ bool ReadInfluences(
     return true;
 }
 
-bool SetRelationship(const SdfPrimSpecHandle& prim, const TfToken& name, const SdfPath& target)
-{
-    const auto rel = SdfRelationshipSpec::New(prim, name.GetString(), false);
-    if (!rel) {
-        return false;
-    }
-    rel->GetTargetPathList().GetExplicitItems().push_back(target);
-    return true;
-}
-
-bool ApplySkelBinding(const SdfPrimSpecHandle& prim)
-{
-    // Obtain the list-op value from the USD runtime to preserve its VtValue type identity.
-    static const auto metadata = [] {
-        std::array<VtValue, 2> values;
-        const auto layer = SdfLayer::CreateAnonymous("fbx-skel-binding.usda");
-        if (layer && layer->ImportFromString(R"(#usda 1.0
-def "Skin" (prepend apiSchemas = ["SkelBindingAPI"]) {}
-def "SkinAndMaterial" (prepend apiSchemas = ["MaterialBindingAPI", "SkelBindingAPI"]) {}
-)")) {
-            values[0] = layer->GetField(SdfPath("/Skin"), UsdTokens->apiSchemas);
-            values[1] = layer->GetField(SdfPath("/SkinAndMaterial"), UsdTokens->apiSchemas);
-        }
-        return values;
-    }();
-    auto layer = prim->GetLayer();
-    const auto& value = metadata[layer->HasField(prim->GetPath(), UsdTokens->apiSchemas) ? 1 : 0];
-    if (value.IsEmpty()) {
-        return false;
-    }
-    layer->SetField(prim->GetPath(), UsdTokens->apiSchemas, value);
-    return true;
-}
-
 bool SetInfluencePrimvar(const SdfAttributeSpecHandle& attr, int width)
 {
     if (!attr) {
@@ -177,7 +140,7 @@ const ufbx_matrix& GetAncestorBind(const ufbx_node& node)
     return node.node_to_world;
 }
 
-bool AuthorSkin(const SdfPrimSpecHandle& scope, const MeshSkinBinding& binding,
+bool AuthorSkin(const SdfPrimSpecHandle& scope, const MeshDeformBinding& binding,
     const ufbx_matrix& worldToRoot, const std::vector<SdfPath>& nodePaths, std::size_t sampleCount,
     SkinBudget& budget, SkeletonTrack& track, std::string& error)
 {
@@ -299,7 +262,7 @@ bool AuthorSkin(const SdfPrimSpecHandle& scope, const MeshSkinBinding& binding,
         || !SetAttribute(track.skeleton, UsdSkelTokens->restTransforms, SdfValueTypeNames->Matrix4dArray,
             VtValue(track.rest), SdfVariabilityUniform)
         || !ApplySkelBinding(binding.mesh)
-        || !SetRelationship(binding.mesh, UsdSkelTokens->skelSkeleton, track.skeleton->GetPath())
+        || !SetRelationship(binding.mesh, UsdSkelTokens->skelSkeleton, {track.skeleton->GetPath()})
         || !SetAttribute(binding.mesh, UsdSkelTokens->primvarsSkelGeomBindTransform,
             SdfValueTypeNames->Matrix4d, VtValue(ToUsdMatrix(geomBind)))
         || !SetInfluencePrimvar(SetAttribute(binding.mesh, UsdSkelTokens->primvarsSkelJointIndices,
@@ -348,13 +311,16 @@ bool Decompose(const VtMatrix4dArray& matrices, VtVec3fArray& translations, VtQu
 } // namespace
 
 bool AuthorSkins(const SdfPrimSpecHandle& root, const ufbx_scene& scene,
-    const std::vector<MeshSkinBinding>& bindings, const std::vector<SdfPath>& nodePaths,
+    std::vector<MeshDeformBinding>& bindings, const std::vector<SdfPath>& nodePaths,
     const std::string& source, std::size_t sampleCount, std::vector<SkeletonTrack>& tracks,
     std::string& error)
 {
     SdfPrimSpecHandle scope;
     SkinBudget budget;
-    for (const auto& binding : bindings) {
+    for (auto& binding : bindings) {
+        if (!binding.node->mesh->skin_deformers.count) {
+            continue;
+        }
         const char* unsupported = UnsupportedSkin(*binding.node->mesh);
         if (unsupported) {
             TF_WARN("FBX '%s' mesh '%s' imported without skinning: %s", source.c_str(),
@@ -384,6 +350,7 @@ bool AuthorSkins(const SdfPrimSpecHandle& root, const ufbx_scene& scene,
         if (!AuthorSkin(scope, binding, worldToRoot, nodePaths, sampleCount, budget, track, error)) {
             return false;
         }
+        binding.skeleton = track.skeleton;
         if (sampleCount) {
             tracks.push_back(std::move(track));
         }
@@ -441,9 +408,8 @@ bool AuthorSkeletonSample(const ufbx_scene& evaluated, SkeletonTrack& track,
     };
     if (firstSample) {
         budget -= count * timeCodes.size();
-        const auto anim = SdfPrimSpec::New(track.skeleton, "Animation", SdfSpecifierDef, "SkelAnimation");
-        if (!anim || !ApplySkelBinding(track.skeleton)
-            || !SetRelationship(track.skeleton, UsdSkelTokens->skelAnimationSource, anim->GetPath())
+        const auto anim = GetOrCreateSkelAnimation(track.skeleton);
+        if (!anim
             || !SetAttribute(anim, UsdSkelTokens->joints, SdfValueTypeNames->TokenArray,
                 VtValue(track.joints), SdfVariabilityUniform)) {
             error = "could not author skeleton animation at " + location();
