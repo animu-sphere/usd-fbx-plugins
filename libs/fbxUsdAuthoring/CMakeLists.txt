@@ -7,12 +7,16 @@ add_library(fbxUsdAuthoring STATIC
     AuthorMesh.cpp
     AuthorNode.cpp
     AuthorOptics.cpp
+    AuthorPreviewSurface.cpp
     AuthorScene.cpp
     AuthorSkin.cpp
+    MaterialBinding.cpp
+    MaterialChannels.cpp
     PrimNaming.cpp
     SceneDiagnostics.cpp
     SceneTransform.cpp
-    SkelBinding.cpp)
+    SkelBinding.cpp
+    TextureSource.cpp)
 add_library(Fbx::UsdAuthoring ALIAS fbxUsdAuthoring)
 target_include_directories(fbxUsdAuthoring PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(fbxUsdAuthoring PUBLIC cxx_std_20)
