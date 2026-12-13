@@ -48,8 +48,7 @@ Scene LoadScene(std::span<const char> bytes, bool metadataOnly, std::string& err
     }
     const auto& axes = scene->settings.axes;
     const bool axesAbsent = axes.up == UFBX_COORDINATE_AXIS_UNKNOWN
-        && axes.front == UFBX_COORDINATE_AXIS_UNKNOWN
-        && axes.right == UFBX_COORDINATE_AXIS_UNKNOWN;
+        && axes.front == UFBX_COORDINATE_AXIS_UNKNOWN && axes.right == UFBX_COORDINATE_AXIS_UNKNOWN;
     if (!axesAbsent && !ufbx_coordinate_axes_valid(axes)) {
         error = "incomplete or invalid source axes";
         return {};

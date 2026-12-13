@@ -49,8 +49,8 @@ public:
     {
         for (const auto& [key, value] : layer->GetFileFormatArguments()) {
             if (key != "target" || value != GetTarget().GetString()) {
-                TF_RUNTIME_ERROR("FBX '%s' has unsupported file format argument '%s'",
-                    resolvedPath.c_str(), key.c_str());
+                TF_RUNTIME_ERROR(
+                    "FBX '%s' has unsupported file format argument '%s'", resolvedPath.c_str(), key.c_str());
                 return false;
             }
         }
@@ -71,8 +71,7 @@ public:
         return true;
     }
 
-    bool WriteToString(const SdfLayer& layer, std::string* output,
-        const std::string& comment) const override
+    bool WriteToString(const SdfLayer& layer, std::string* output, const std::string& comment) const override
     {
         // Serializing the imported Sdf data as USDA does not write an FBX asset.
         const auto usda = SdfFileFormat::FindByExtension("usda");

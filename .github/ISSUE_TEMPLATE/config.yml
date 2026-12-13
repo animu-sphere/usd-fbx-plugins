@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Private vulnerability report
+    url: https://github.com/animu-sphere/usd-fbx-plugins/security/advisories/new
+    about: Send security vulnerabilities to the maintainers privately.
+  - name: Support and documentation
+    url: https://github.com/animu-sphere/usd-fbx-plugins/blob/main/SUPPORT.md
+    about: Find build, installation, and compatibility help.

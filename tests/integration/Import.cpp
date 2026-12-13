@@ -45,8 +45,7 @@ void WriteFile(const fs::path& path, const std::string& contents)
     Check(static_cast<bool>(output), "could not write test input");
 }
 
-GfVec3d WorldPosition(const UsdStageRefPtr& stage, const SdfPath& path,
-    const GfVec3d& local = GfVec3d(0))
+GfVec3d WorldPosition(const UsdStageRefPtr& stage, const SdfPath& path, const GfVec3d& local = GfVec3d(0))
 {
     const auto prim = stage->GetPrimAtPath(path);
     Check(static_cast<bool>(prim), path.GetText());
@@ -65,12 +64,13 @@ void CheckTriangle(const UsdStageRefPtr& stage)
     VtVec3fArray points;
     VtIntArray counts, indices;
     Check(mesh && mesh.GetPointsAttr().Get(&points)
-        && points == VtVec3fArray({{0, 0, 0}, {100, 0, 0}, {0, 100, 0}}), "mesh points");
+            && points == VtVec3fArray({{0, 0, 0}, {100, 0, 0}, {0, 100, 0}}),
+        "mesh points");
     Check(mesh.GetFaceVertexCountsAttr().Get(&counts) && counts == VtIntArray({3}), "polygon size");
-    Check(mesh.GetFaceVertexIndicesAttr().Get(&indices)
-        && indices == VtIntArray({0, 1, 2}), "polygon winding");
-    Check(!mesh.GetNormalsAttr().HasAuthoredValue()
-        && !UsdGeomPrimvarsAPI(mesh).HasPrimvar(TfToken("st")), "absent normals and UVs");
+    Check(
+        mesh.GetFaceVertexIndicesAttr().Get(&indices) && indices == VtIntArray({0, 1, 2}), "polygon winding");
+    Check(!mesh.GetNormalsAttr().HasAuthoredValue() && !UsdGeomPrimvarsAPI(mesh).HasPrimvar(TfToken("st")),
+        "absent normals and UVs");
 
     // The fixture uses centimeters and Z-up. +90 degrees around source Z
     // sends source X to source Y, which maps to negative USD Z.
@@ -81,7 +81,7 @@ void CheckTriangle(const UsdStageRefPtr& stage)
     Check(GfIsClose(WorldPosition(stage, child), {1, 1, 0}, 1e-9), "child excludes geometric transform");
     const auto colliding = stage->GetPrimAtPath(base.AppendChild(TfToken("Geo_m_1")));
     Check(colliding && colliding.GetDisplayName() == "Geo m"
-        && colliding.GetCustomDataByKey(TfToken("fbxSourceName")) == VtValue(std::string("Geo m")),
+            && colliding.GetCustomDataByKey(TfToken("fbxSourceName")) == VtValue(std::string("Geo m")),
         "duplicate sanitized names retain their source names");
 }
 
@@ -92,10 +92,11 @@ void CheckUVSet(const UsdGeomMesh& mesh, const char* name, const char* sourceNam
     VtVec2fArray values;
     VtIntArray indices;
     Check(uv && uv.GetTypeName() == SdfValueTypeNames->TexCoord2fArray
-        && uv.GetInterpolation() == UsdGeomTokens->faceVarying
-        && uv.GetAttr().GetCustomDataByKey(TfToken("fbxSourceName")) == VtValue(std::string(sourceName))
-        && uv.Get(&values) && values == expectedValues
-        && uv.GetIndices(&indices) && indices == expectedIndices, name);
+            && uv.GetInterpolation() == UsdGeomTokens->faceVarying
+            && uv.GetAttr().GetCustomDataByKey(TfToken("fbxSourceName")) == VtValue(std::string(sourceName))
+            && uv.Get(&values) && values == expectedValues && uv.GetIndices(&indices)
+            && indices == expectedIndices,
+        name);
 }
 
 void CheckStaticScene(const UsdStageRefPtr& stage, const SdfPath& root, const GfVec3d& offset)
@@ -105,18 +106,21 @@ void CheckStaticScene(const UsdStageRefPtr& stage, const SdfPath& root, const Gf
     VtVec3fArray points, normals;
     VtIntArray counts, indices;
     Check(mesh && mesh.GetPointsAttr().Get(&points)
-        && points == VtVec3fArray({{0, 0, 0}, {0, 1, 0}, {0, 1, 1}, {0, 0, 1}, {-1, 1, 0}}),
+            && points == VtVec3fArray({{0, 0, 0}, {0, 1, 0}, {0, 1, 1}, {0, 0, 1}, {-1, 1, 0}}),
         "mesh points after the local X reflection");
     Check(mesh.GetFaceVertexCountsAttr().Get(&counts) && counts == VtIntArray({4, 3}), "quad and triangle");
-    Check(mesh.GetFaceVertexIndicesAttr().Get(&indices)
-        && indices == VtIntArray({0, 3, 2, 1, 1, 4, 0}), "winding after handedness conversion");
+    Check(mesh.GetFaceVertexIndicesAttr().Get(&indices) && indices == VtIntArray({0, 3, 2, 1, 1, 4, 0}),
+        "winding after handedness conversion");
     Check(mesh.GetNormalsInterpolation() == UsdGeomTokens->faceVarying && mesh.GetNormalsAttr().Get(&normals)
-        && normals == VtVec3fArray({{-1, 0, 0}, {-0.6f, 0, -0.8f}, {-0.6f, 0, 0.8f}, {-0.6f, 0.8f, 0},
-            {0, 0, 1}, {0, 0, 1}, {0, 0, 1}}), "normals follow the reordered corners");
+            && normals
+                == VtVec3fArray({{-1, 0, 0}, {-0.6f, 0, -0.8f}, {-0.6f, 0, 0.8f}, {-0.6f, 0.8f, 0}, {0, 0, 1},
+                    {0, 0, 1}, {0, 0, 1}}),
+        "normals follow the reordered corners");
 
     CheckUVSet(mesh, "st", "Main UV", {{0, 0}, {1, 0}, {1, 1}, {0, 1}, {0.25f, 0.25f}, {0.75f, 0.75f}},
         {0, 3, 2, 1, 4, 5, 0});
-    CheckUVSet(mesh, "Detail_Map", "Detail-Map", {{0, 0}, {2, 0}, {2, 2}, {0, 2}, {1, 1}}, {0, 3, 2, 1, 1, 4, 0});
+    CheckUVSet(
+        mesh, "Detail_Map", "Detail-Map", {{0, 0}, {2, 0}, {2, 2}, {0, 2}, {1, 1}}, {0, 3, 2, 1, 1, 4, 0});
     CheckUVSet(mesh, "Detail_Map_1", "Detail Map", {{-1, 2}}, {0, 0, 0, 0, 0, 0, 0});
 
     // Source units are half meters. The overall conversion reflects source Z.
@@ -125,7 +129,7 @@ void CheckStaticScene(const UsdStageRefPtr& stage, const SdfPath& root, const Gf
         "world vertex after basis and unit normalization");
     const auto normalWorld = meshWorld.GetInverse().GetTranspose();
     Check(GfIsClose(normalWorld.TransformDir(GfVec3d(normals[0])).GetNormalized(), {1, 0, 0}, 1e-9)
-        && GfIsClose(normalWorld.TransformDir(GfVec3d(normals[4])).GetNormalized(), {0, 0, -1}, 1e-9),
+            && GfIsClose(normalWorld.TransformDir(GfVec3d(normals[4])).GetNormalized(), {0, 0, -1}, 1e-9),
         "world normals on both sides of the shared edge");
 
     // The parent's scale maps child translation (1,1,1) to (-2,3,4).
@@ -134,7 +138,8 @@ void CheckStaticScene(const UsdStageRefPtr& stage, const SdfPath& root, const Gf
     const auto ignored = scaled.AppendChild(TfToken("IgnoreScale"));
     const auto component = scaled.AppendChild(TfToken("ComponentScale"));
     const auto ordinary = scaled.AppendChild(TfToken("OrdinaryScale"));
-    Check(GfIsClose(WorldPosition(stage, ignored), offset + GfVec3d(3, 1.5, -1), 1e-9), "scaled child origin");
+    Check(
+        GfIsClose(WorldPosition(stage, ignored), offset + GfVec3d(3, 1.5, -1), 1e-9), "scaled child origin");
     Check(GfIsClose(WorldPosition(stage, ignored, {-1, 0, 0}), offset + GfVec3d(3, 2, -1), 1e-9),
         "ignoring parent scale");
     Check(GfIsClose(WorldPosition(stage, component, {-1, 0, 0}), offset + GfVec3d(3, 0.5, -1), 1e-9),
@@ -181,9 +186,8 @@ void CheckInvalidScene(const fs::path& scratch, const std::string& fixture, cons
     WriteFile(path, invalid);
     const TfErrorMark mark;
     const auto layer = SdfLayer::FindOrOpen(path.string());
-    const bool diagnosed = std::any_of(mark.begin(), mark.end(), [&](const TfError& error) {
-        return error.GetCommentary().find(diagnostic) != std::string::npos;
-    });
+    const bool diagnosed = std::any_of(mark.begin(), mark.end(),
+        [&](const TfError& error) { return error.GetCommentary().find(diagnostic) != std::string::npos; });
     mark.Clear();
     fs::remove(path);
     Check(!layer && diagnosed, diagnostic.c_str());
@@ -252,15 +256,16 @@ int main(int argc, char** argv)
         PlugRegistry::GetInstance().RegisterPlugins(argv[2]);
         const auto format = SdfFileFormat::FindByExtension("fbx");
         Check(format && format->GetFormatId() == TfToken("openstrata-fbx")
-            && format->GetTarget() == TfToken("usd"), "plugin discovery");
-        Check(format->SupportsReading() && !format->SupportsWriting()
-            && !format->SupportsEditing(), "read-only registry capabilities");
+                && format->GetTarget() == TfToken("usd"),
+            "plugin discovery");
+        Check(format->SupportsReading() && !format->SupportsWriting() && !format->SupportsEditing(),
+            "read-only registry capabilities");
         Check(format->CanRead(fixture.string()) && !format->CanRead(invalid), "CanRead");
 
         const auto stage = UsdStage::Open(fixture.string());
         CheckTriangle(stage);
-        Check(!stage->GetRootLayer()->PermissionToEdit()
-            && !stage->GetRootLayer()->PermissionToSave(), "read-only layer permissions");
+        Check(!stage->GetRootLayer()->PermissionToEdit() && !stage->GetRootLayer()->PermissionToSave(),
+            "read-only layer permissions");
         const auto rejected = scratch / "rejected.fbx";
         {
             const TfErrorMark mark;
@@ -268,23 +273,24 @@ int main(int argc, char** argv)
                 "FBX export is refused");
             Check(!SdfLayer::FindOrOpen(invalid) && !mark.IsClean(), "invalid FBX is diagnosed");
             mark.Clear();
-            Check(!SdfLayer::FindOrOpen(fixture.string(), {{"sampleRate", "60"}})
-                && !mark.IsClean(), "unimplemented argument is diagnosed");
+            Check(!SdfLayer::FindOrOpen(fixture.string(), {{"sampleRate", "60"}}) && !mark.IsClean(),
+                "unimplemented argument is diagnosed");
             mark.Clear();
         }
         const auto explicitTarget = SdfLayer::FindOrOpen(fixture.string(), {{"target", "usd"}});
         Check(explicitTarget && get_pointer(explicitTarget) == get_pointer(stage->GetRootLayer()),
             "OpenUSD target selector");
         std::string usda;
-        Check(stage->GetRootLayer()->ExportToString(&usda) && usda.starts_with("#usda"), "USDA serialization");
+        Check(
+            stage->GetRootLayer()->ExportToString(&usda) && usda.starts_with("#usda"), "USDA serialization");
         const auto exported = scratch / "triangle-export.usda";
         Check(stage->GetRootLayer()->Export(exported.string()), "USDA export");
         CheckTriangle(UsdStage::Open(exported.string()));
         fs::remove(exported);
 
         const auto metadata = SdfLayer::OpenAsAnonymous(fixture.string(), true);
-        Check(metadata && metadata->GetDefaultPrim() == TfToken("Root")
-            && metadata->GetRootPrims().empty(), "metadata-only read");
+        Check(metadata && metadata->GetDefaultPrim() == TfToken("Root") && metadata->GetRootPrims().empty(),
+            "metadata-only read");
         CheckComposition(fixture.string());
         CheckReload(fixture, scratch);
         const auto staticScene = fixtures / "static-scene.fbx";
@@ -294,15 +300,16 @@ int main(int argc, char** argv)
         CheckInvalidScene(scratch, contents, "0,1,2,-4,1,0,-5", "0,1,7,-4,1,0,-5", "Could not read FBX");
         CheckInvalidScene(scratch, contents, "0,1,2,3,4,4,4", "0,1,2,3,7,4,4", "invalid normal index");
         CheckInvalidScene(scratch, contents, "0,1,2,3,4,0,5", "0,1,2,3,4,0,7", "invalid UV index");
-        CheckInvalidScene(scratch, contents, "0.75,0.75", "1e50,0.75", "UV outside the finite USD texCoord2f range");
-        CheckInvalidScene(scratch, contents, "-2,3,4", "0,3,4", "could not represent the evaluated FBX transform");
+        CheckInvalidScene(
+            scratch, contents, "0.75,0.75", "1e50,0.75", "UV outside the finite USD texCoord2f range");
+        CheckInvalidScene(
+            scratch, contents, "-2,3,4", "0,3,4", "could not represent the evaluated FBX transform");
 
         CheckTriangle(UsdStage::Open("fbxtest://memory.fbx"));
         std::vector<std::future<void>> workers;
         for (int i = 0; i < 4; ++i) {
-            workers.emplace_back(std::async(std::launch::async, [i] {
-                CheckTriangle(UsdStage::Open("fbxtest://parallel" + std::to_string(i) + ".fbx"));
-            }));
+            workers.emplace_back(std::async(std::launch::async,
+                [i] { CheckTriangle(UsdStage::Open("fbxtest://parallel" + std::to_string(i) + ".fbx")); }));
         }
         for (auto& worker : workers) {
             worker.get();

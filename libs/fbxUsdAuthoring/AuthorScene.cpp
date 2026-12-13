@@ -51,8 +51,8 @@ std::string MakeUniqueName(const std::string& stem, std::unordered_set<std::stri
 
 bool IsFinite(const ufbx_matrix& matrix)
 {
-    return std::all_of(std::begin(matrix.v), std::end(matrix.v),
-        [](double value) { return std::isfinite(value); });
+    return std::all_of(
+        std::begin(matrix.v), std::end(matrix.v), [](double value) { return std::isfinite(value); });
 }
 
 bool MatricesMatch(const ufbx_matrix& lhs, const ufbx_matrix& rhs)
@@ -96,8 +96,7 @@ bool GetLocalTransform(const ufbx_node& node, ufbx_matrix& local)
 }
 
 SdfAttributeSpecHandle SetAttribute(const SdfPrimSpecHandle& prim, const TfToken& name,
-    const SdfValueTypeName& type, const VtValue& value,
-    SdfVariability variability = SdfVariabilityVarying)
+    const SdfValueTypeName& type, const VtValue& value, SdfVariability variability = SdfVariabilityVarying)
 {
     const auto attribute = SdfAttributeSpec::New(prim, name.GetString(), type, variability);
     if (attribute && attribute->SetDefaultValue(value)) {
@@ -112,25 +111,21 @@ bool SetTransform(const SdfPrimSpecHandle& prim, const ufbx_matrix& matrix)
         return false;
     }
     // ufbx uses column vectors, while Gf uses row vectors.
-    const GfMatrix4d usdMatrix(
-        matrix.m00, matrix.m10, matrix.m20, 0.0,
-        matrix.m01, matrix.m11, matrix.m21, 0.0,
-        matrix.m02, matrix.m12, matrix.m22, 0.0,
-        matrix.m03, matrix.m13, matrix.m23, 1.0);
+    const GfMatrix4d usdMatrix(matrix.m00, matrix.m10, matrix.m20, 0.0, matrix.m01, matrix.m11, matrix.m21,
+        0.0, matrix.m02, matrix.m12, matrix.m22, 0.0, matrix.m03, matrix.m13, matrix.m23, 1.0);
     return SetAttribute(prim, TransformName, SdfValueTypeNames->Matrix4d, VtValue(usdMatrix))
         && SetAttribute(prim, UsdGeomTokens->xformOpOrder, SdfValueTypeNames->TokenArray,
             VtValue(VtTokenArray({TransformName})), SdfVariabilityUniform);
 }
 
-template <typename Vec>
-bool FitsFloat(const Vec& vector)
+template <typename Vec> bool FitsFloat(const Vec& vector)
 {
     return std::all_of(std::begin(vector.v), std::end(vector.v),
         [](double value) { return std::abs(value) <= std::numeric_limits<float>::max(); });
 }
 
-bool AuthorNormals(const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh,
-    MeshBudget& budget, std::string& error)
+bool AuthorNormals(
+    const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh, MeshBudget& budget, std::string& error)
 {
     const auto& source = mesh.vertex_normal;
     if (!source.exists) {
@@ -161,8 +156,8 @@ bool AuthorNormals(const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh,
         }
         normals.emplace_back(normal.x, normal.y, normal.z);
     }
-    const auto attr = SetAttribute(prim, UsdGeomTokens->normals, SdfValueTypeNames->Normal3fArray,
-        VtValue(normals));
+    const auto attr =
+        SetAttribute(prim, UsdGeomTokens->normals, SdfValueTypeNames->Normal3fArray, VtValue(normals));
     if (!attr) {
         error = "could not author normals at " + path.GetString();
         return false;
@@ -207,10 +202,11 @@ bool AuthorUVSet(const SdfPrimSpecHandle& prim, const std::string& name, const s
         indices.push_back(static_cast<int>(index));
     }
 
-    const auto attr = SetAttribute(prim, path.GetNameToken(), SdfValueTypeNames->TexCoord2fArray,
-        VtValue(values));
-    if (!attr || !SetAttribute(prim, TfToken(propertyName + ":indices"), SdfValueTypeNames->IntArray,
-            VtValue(indices))) {
+    const auto attr =
+        SetAttribute(prim, path.GetNameToken(), SdfValueTypeNames->TexCoord2fArray, VtValue(values));
+    if (!attr
+        || !SetAttribute(
+            prim, TfToken(propertyName + ":indices"), SdfValueTypeNames->IntArray, VtValue(indices))) {
         error = "could not author UV set at " + path.GetString();
         return false;
     }
@@ -219,8 +215,8 @@ bool AuthorUVSet(const SdfPrimSpecHandle& prim, const std::string& name, const s
     return true;
 }
 
-bool AuthorUVSets(const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh,
-    MeshBudget& budget, std::string& error)
+bool AuthorUVSets(
+    const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh, MeshBudget& budget, std::string& error)
 {
     if (mesh.uv_sets.count > budget.uvSets) {
         error = "UV set authoring budget exceeded at " + prim->GetPath().GetString();
@@ -236,7 +232,8 @@ bool AuthorUVSets(const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh,
             return false;
         }
         const std::string sourceName(set.name.data, set.name.length);
-        const std::string stem = first ? "st" : (sourceName.empty() ? "uv" : TfMakeValidIdentifier(sourceName));
+        const std::string stem =
+            first ? "st" : (sourceName.empty() ? "uv" : TfMakeValidIdentifier(sourceName));
         const auto name = MakeUniqueName(stem, usedNames, suffixes);
         if (!AuthorUVSet(prim, name, sourceName, set.vertex_uv, mesh.vertex_indices.count, budget, error)) {
             return false;
@@ -246,8 +243,7 @@ bool AuthorUVSets(const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh,
     return true;
 }
 
-bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node,
-    MeshBudget& budget, std::string& error)
+bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget& budget, std::string& error)
 {
     const auto& path = prim->GetPath();
     const auto& mesh = *node.mesh;
@@ -266,8 +262,7 @@ bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node,
     points.reserve(mesh.vertices.count);
     for (const auto& position : mesh.vertices) {
         if (!FitsFloat(position)) {
-            error = "mesh contains a position outside the finite USD point3f range at "
-                + path.GetString();
+            error = "mesh contains a position outside the finite USD point3f range at " + path.GetString();
             return false;
         }
         points.emplace_back(position.x, position.y, position.z);
@@ -300,22 +295,23 @@ bool AuthorMesh(const SdfPrimSpecHandle& prim, const ufbx_node& node,
     }
 
     const auto geometry = SdfPrimSpec::New(prim, "Geometry", SdfSpecifierDef, "Xform");
-    const SdfPrimSpecHandle usdMesh = geometry
-        ? SdfPrimSpec::New(geometry, "Mesh", SdfSpecifierDef, "Mesh") : SdfPrimSpecHandle{};
+    const SdfPrimSpecHandle usdMesh =
+        geometry ? SdfPrimSpec::New(geometry, "Mesh", SdfSpecifierDef, "Mesh") : SdfPrimSpecHandle{};
     if (!usdMesh || !SetTransform(geometry, node.geometry_to_node)
         || !SetAttribute(usdMesh, UsdGeomTokens->subdivisionScheme, SdfValueTypeNames->Token,
             VtValue(UsdGeomTokens->none), SdfVariabilityUniform)
         || !SetAttribute(usdMesh, UsdGeomTokens->points, SdfValueTypeNames->Point3fArray, VtValue(points))
-        || !SetAttribute(usdMesh, UsdGeomTokens->faceVertexCounts, SdfValueTypeNames->IntArray, VtValue(faceSizes))
-        || !SetAttribute(usdMesh, UsdGeomTokens->faceVertexIndices, SdfValueTypeNames->IntArray, VtValue(indices))) {
+        || !SetAttribute(
+            usdMesh, UsdGeomTokens->faceVertexCounts, SdfValueTypeNames->IntArray, VtValue(faceSizes))
+        || !SetAttribute(
+            usdMesh, UsdGeomTokens->faceVertexIndices, SdfValueTypeNames->IntArray, VtValue(indices))) {
         error = "could not author mesh at " + path.GetString();
         return false;
     }
     return AuthorNormals(usdMesh, mesh, budget, error) && AuthorUVSets(usdMesh, mesh, budget, error);
 }
 
-bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node,
-    MeshBudget& budget, std::string& error)
+bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget& budget, std::string& error)
 {
     const auto& path = prim->GetPath();
     ufbx_matrix local;
@@ -373,9 +369,8 @@ void WarnAboutOmissions(const ufbx_scene& scene, const std::string& source)
     if (scene.cameras.count || scene.lights.count) {
         omitted.emplace_back("camera or light attributes");
     }
-    if (std::any_of(scene.meshes.begin(), scene.meshes.end(), [](const ufbx_mesh* mesh) {
-            return mesh->color_sets.count != 0;
-        })) {
+    if (std::any_of(scene.meshes.begin(), scene.meshes.end(),
+            [](const ufbx_mesh* mesh) { return mesh->color_sets.count != 0; })) {
         omitted.emplace_back("vertex colors");
     }
     if (!omitted.empty()) {
@@ -385,8 +380,8 @@ void WarnAboutOmissions(const ufbx_scene& scene, const std::string& source)
 
 } // namespace
 
-SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const std::string& source,
-    bool metadataOnly, std::string& error)
+SdfLayerRefPtr AuthorScene(
+    const ufbx_scene& scene, const std::string& source, bool metadataOnly, std::string& error)
 {
     const TfErrorMark mark;
     // OpenUSD can invoke Read inside an SdfChangeBlock during Reload.
