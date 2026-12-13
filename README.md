@@ -32,4 +32,8 @@ The [release workflow](.github/workflows/release.yml) packages macOS arm64 build
 
 See the [capability matrix](docs/compatibility/CAPABILITY_MATRIX.md) for tested coverage, the [workspace guide](docs/architecture/WORKSPACE.md) for build and runtime details, and the [roadmap](docs/ROADMAP.md) for later milestones.
 
+## Community
+
+See [Contributing](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) before opening a pull request. [Support](SUPPORT.md) lists ways to get help, and the [Security Policy](SECURITY.md) explains private vulnerability reporting.
+
 The project is licensed under [Apache-2.0](LICENSE). The bundled [ufbx source and license information](third_party/ufbx/README.md) is recorded separately.

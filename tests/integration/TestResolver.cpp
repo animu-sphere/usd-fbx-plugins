@@ -27,7 +27,10 @@ protected:
         return {};
     }
 
-    ArResolvedPath _ResolveForNewAsset(const std::string&) const override { return {}; }
+    ArResolvedPath _ResolveForNewAsset(const std::string&) const override
+    {
+        return {};
+    }
 
     std::shared_ptr<ArAsset> _OpenAsset(const ArResolvedPath&) const override
     {

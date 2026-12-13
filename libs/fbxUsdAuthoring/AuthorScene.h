@@ -9,7 +9,7 @@ struct ufbx_scene;
 
 namespace fbx {
 
-PXR_NS::SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const std::string& source,
-    bool metadataOnly, std::string& error);
+PXR_NS::SdfLayerRefPtr AuthorScene(
+    const ufbx_scene& scene, const std::string& source, bool metadataOnly, std::string& error);
 
 } // namespace fbx

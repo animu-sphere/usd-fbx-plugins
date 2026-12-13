@@ -73,8 +73,12 @@ jobs:
           with Path("openstrata.toml").open("rb") as manifest:
               if tomllib.load(manifest)["project"]["version"] != version:
                   raise SystemExit("openstrata.toml project version differs from VERSION")
-          if os.environ["GITHUB_EVENT_NAME"] == "push" and os.environ["GITHUB_REF_NAME"] != f"v{version}":
-              raise SystemExit(f"Release tag must match v{version}")
+          if os.environ["GITHUB_EVENT_NAME"] == "push":
+              tag = os.environ["GITHUB_REF_NAME"]
+              if tag != f"v{version}":
+                  raise SystemExit(f"Release tag must match v{version}")
+              if not Path(f"docs/releases/{tag}.md").is_file():
+                  raise SystemExit(f"The release record docs/releases/{tag}.md is missing")
           print(f"version={version}")
           PY
       - name: Pull and verify the pinned OpenUSD runtime
@@ -160,5 +164,7 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum --check SHA256SUMS
+          record="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/docs/releases/$GITHUB_REF_NAME.md"
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
+            --notes "[Release record]($record)" \
             --title "usd-fbx-plugins $GITHUB_REF_NAME" -- *
