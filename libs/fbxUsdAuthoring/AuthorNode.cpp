@@ -9,6 +9,7 @@
 #include "PrimNaming.h"
 #include "SceneBindings.h"
 #include "SceneTransform.h"
+#include "StringView.h"
 
 #include <pxr/base/tf/stringUtils.h>
 #include <pxr/base/vt/array.h>
@@ -39,7 +40,7 @@ bool AuthorNode(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBudget
         error = "could not represent the evaluated FBX transform at " + path.GetString();
         return false;
     }
-    const std::string sourceName(node.name.data, node.name.length);
+    const std::string sourceName(ToStringView(node.name));
     prim->SetInfo(SdfFieldKeys->DisplayName, VtValue(sourceName));
     prim->SetCustomData("fbxSourceName", VtValue(sourceName));
     if (node.mesh) {
@@ -122,7 +123,7 @@ bool AuthorChildren(const SdfPrimSpecHandle& prim, const ufbx_node& node, MeshBu
             error = "node name exceeds 1024 bytes below " + path.GetString();
             return false;
         }
-        const std::string rawName(child->name.data, child->name.length);
+        const std::string rawName(ToStringView(child->name));
         const std::string stem = rawName.empty() ? "Node" : TfMakeValidIdentifier(rawName);
         const auto name = MakeUniqueName(stem, usedNames, suffixes);
         const auto childPrim = SdfPrimSpec::New(prim, name, SdfSpecifierDef, "Xform");

@@ -2,8 +2,10 @@
 #include "AuthorMesh.h"
 
 #include "LayerAttribute.h"
+#include "Numeric.h"
 #include "PrimNaming.h"
 #include "SceneBindings.h"
+#include "StringView.h"
 #include "ufbx.h"
 
 #include <pxr/base/gf/vec2f.h>
@@ -16,9 +18,7 @@
 #include <pxr/usd/usdGeom/tokens.h>
 
 #include <algorithm>
-#include <cmath>
 #include <iterator>
-#include <limits>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -26,10 +26,10 @@ namespace fbx {
 
 namespace {
 
-template <typename Vec> bool FitsFloat(const Vec& vector)
+template <typename Vec> bool ComponentsFitFloat(const Vec& vector)
 {
-    return std::all_of(std::begin(vector.v), std::end(vector.v),
-        [](double value) { return std::abs(value) <= std::numeric_limits<float>::max(); });
+    return std::all_of(
+        std::begin(vector.v), std::end(vector.v), [](double value) { return FitsFloat(value); });
 }
 
 bool AuthorNormals(
@@ -58,7 +58,7 @@ bool AuthorNormals(
             return false;
         }
         const auto& normal = source.values.data[index];
-        if (!FitsFloat(normal)) {
+        if (!ComponentsFitFloat(normal)) {
             error = "normal outside the finite USD normal3f range at " + path.GetString();
             return false;
         }
@@ -97,7 +97,7 @@ bool AuthorUVSet(const SdfPrimSpecHandle& prim, const std::string& name, const s
     VtVec2fArray values;
     values.reserve(valueCount);
     for (const auto& value : source.values) {
-        if (!FitsFloat(value)) {
+        if (!ComponentsFitFloat(value)) {
             error = "UV outside the finite USD texCoord2f range at " + path.GetString();
             return false;
         }
@@ -152,7 +152,7 @@ bool AuthorUVSets(const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh, MeshBudg
             error = "UV set name exceeds 1024 bytes at " + prim->GetPath().GetString();
             return false;
         }
-        const std::string sourceName(set.name.data, set.name.length);
+        const std::string sourceName(ToStringView(set.name));
         const std::string stem =
             first ? "st" : (sourceName.empty() ? "uv" : TfMakeValidIdentifier(sourceName));
         const auto name = MakeUniqueName(stem, usedNames, suffixes);
@@ -187,7 +187,7 @@ bool AuthorMeshData(const SdfPrimSpecHandle& prim, const ufbx_mesh& mesh, MeshBu
     VtVec3fArray points;
     points.reserve(mesh.vertices.count);
     for (const auto& position : mesh.vertices) {
-        if (!FitsFloat(position)) {
+        if (!ComponentsFitFloat(position)) {
             error = "mesh contains a position outside the finite USD point3f range at " + path.GetString();
             return false;
         }

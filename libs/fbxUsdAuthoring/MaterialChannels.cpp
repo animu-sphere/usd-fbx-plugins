@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "MaterialChannels.h"
 
+#include "Numeric.h"
 #include "ufbx.h"
 
 #include <pxr/base/gf/vec3f.h>
@@ -28,8 +29,7 @@ double Mean(const ufbx_vec3& value)
 
 float FiniteFloat(double value)
 {
-    return std::abs(value) <= std::numeric_limits<float>::max() ? float(value)
-                                                                : std::numeric_limits<float>::quiet_NaN();
+    return FitsFloat(value) ? float(value) : std::numeric_limits<float>::quiet_NaN();
 }
 
 double Scalar(const ufbx_material_map& map, double fallback)

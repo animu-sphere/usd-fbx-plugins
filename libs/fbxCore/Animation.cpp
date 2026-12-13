@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "Animation.h"
 
+#include "StringView.h"
 #include "ufbx.h"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
-#include <string_view>
 
 namespace fbx {
 namespace {
@@ -49,7 +49,7 @@ bool SelectAnimation(
         animation.stack = scene.anim_stacks.data[0];
     } else {
         for (const auto* stack : scene.anim_stacks) {
-            if (std::string_view(stack->name.data, stack->name.length) == options.stack) {
+            if (ToStringView(stack->name) == options.stack) {
                 if (animation.stack) {
                     error = "ambiguous animation stack '" + options.stack + "'";
                     return false;

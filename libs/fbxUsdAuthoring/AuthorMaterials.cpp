@@ -4,6 +4,7 @@
 #include "AuthorPreviewSurface.h"
 #include "MaterialBinding.h"
 #include "MaterialChannels.h"
+#include "StringView.h"
 #include "TextureSource.h"
 #include "ufbx.h"
 
@@ -23,11 +24,6 @@ namespace {
 
 constexpr std::size_t MaxMaterialPrims = 20'000;
 constexpr std::size_t MaxMaterialSubsets = 100'000;
-
-std::string_view View(ufbx_string value)
-{
-    return {value.data, value.length};
-}
 
 struct MaterialNetworks {
     Channels channels;
@@ -50,8 +46,8 @@ SdfPath GetMaterial(const SdfPrimSpecHandle& scope, const ufbx_material& materia
         networks.channels = MakeChannels(material);
         for (auto& channel : networks.channels) {
             if (!IsFinite(channel)) {
-                error = "invalid Preview Surface value on FBX material '" + std::string(View(material.name))
-                    + "'";
+                error = "invalid Preview Surface value on FBX material '"
+                    + std::string(ToStringView(material.name)) + "'";
                 return {};
             }
             if (!channel.texture) {
@@ -69,7 +65,7 @@ SdfPath GetMaterial(const SdfPrimSpecHandle& scope, const ufbx_material& materia
     for (std::size_t i = 0; i < networks.channels.size(); ++i) {
         const auto& channel = networks.channels[i];
         if (!channel.source.assetPath.empty()) {
-            const auto requested = View(channel.texture->uv_set);
+            const auto requested = ToStringView(channel.texture->uv_set);
             const auto uv = uvLookup.find(requested);
             if (uv != uvLookup.end()) {
                 uvNames[i] = uv->second;
@@ -103,7 +99,7 @@ SdfPath GetMaterial(const SdfPrimSpecHandle& scope, const ufbx_material& materia
         error = "could not author FBX material at " + scope->GetPath().GetString() + "/" + name;
         return {};
     }
-    const auto sourceName = std::string(View(material.name));
+    const auto sourceName = std::string(ToStringView(material.name));
     prim->SetInfo(SdfFieldKeys->DisplayName, VtValue(sourceName));
     prim->SetCustomData("fbxSourceName", VtValue(sourceName));
     return networks.paths.emplace(uvNames, prim->GetPath()).first->second;
@@ -176,7 +172,7 @@ bool AuthorMaterials(const SdfPrimSpecHandle& root, const std::vector<MeshMateri
         auto& uvLookup = binding.uniformSlot ? sharedUVLookups[binding.uvNames.get()] : meshUVLookup;
         if (uvLookup.empty()) {
             for (std::size_t i = 0; i < uvNames.size(); ++i) {
-                uvLookup.try_emplace(View(mesh.uv_sets.data[i].name), uvNames[i]);
+                uvLookup.try_emplace(ToStringView(mesh.uv_sets.data[i].name), uvNames[i]);
             }
         }
         const auto defaultUV = uvNames.empty() ? std::string_view{} : uvNames.front();

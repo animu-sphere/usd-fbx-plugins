@@ -9,6 +9,7 @@ add_library(fbxUsdAuthoring STATIC
     AuthorOptics.cpp
     AuthorPreviewSurface.cpp
     AuthorScene.cpp
+    AuthorSkeletonAnimation.cpp
     AuthorSkin.cpp
     MaterialBinding.cpp
     MaterialChannels.cpp

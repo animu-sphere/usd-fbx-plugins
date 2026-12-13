@@ -2,6 +2,8 @@
 #include "TextureSource.h"
 
 #include "EmbeddedImage.h"
+#include "Numeric.h"
+#include "StringView.h"
 #include "ufbx.h"
 
 #include <pxr/base/tf/stringUtils.h>
@@ -9,7 +11,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <numbers>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -38,7 +39,7 @@ std::string TexturePath(const ufbx_texture& texture, const std::string& source)
     if (!filename.length || filename.length > 1024) {
         return {};
     }
-    std::string path(filename.data, filename.length);
+    std::string path(ToStringView(filename));
     std::replace(path.begin(), path.end(), '\\', '/');
     if (path.front() == '/' || path.find_first_of(":[]") != std::string::npos) {
         return {};
@@ -58,9 +59,7 @@ std::optional<UVTransform> GetUVTransform(const ufbx_texture& texture)
     const auto& m = texture.uv_to_texture;
     const double sx = std::hypot(m.m00, m.m10);
     const double sy = std::hypot(m.m01, m.m11);
-    constexpr auto limit = std::numeric_limits<float>::max();
-    if (!(sx > 0.0 && sx <= limit && sy > 0.0 && sy <= limit && std::abs(m.m03) <= limit
-            && std::abs(m.m13) <= limit)) {
+    if (!(sx > 0.0 && FitsFloat(sx) && sy > 0.0 && FitsFloat(sy) && FitsFloat(m.m03) && FitsFloat(m.m13))) {
         return {};
     }
     const double cos = m.m00 / sx;
