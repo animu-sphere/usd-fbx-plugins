@@ -1,6 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 add_library(fbxUsdAuthoring STATIC
-    AuthorBlendShapes.cpp AuthorMaterials.cpp AuthorOptics.cpp AuthorScene.cpp AuthorSkin.cpp SkelBinding.cpp)
+    AuthorAnimation.cpp
+    AuthorBlendShapes.cpp
+    AuthorInstances.cpp
+    AuthorMaterials.cpp
+    AuthorMesh.cpp
+    AuthorNode.cpp
+    AuthorOptics.cpp
+    AuthorScene.cpp
+    AuthorSkin.cpp
+    PrimNaming.cpp
+    SceneDiagnostics.cpp
+    SceneTransform.cpp
+    SkelBinding.cpp)
 add_library(Fbx::UsdAuthoring ALIAS fbxUsdAuthoring)
 target_include_directories(fbxUsdAuthoring PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(fbxUsdAuthoring PUBLIC cxx_std_20)
