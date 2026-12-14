@@ -11,6 +11,8 @@ struct ufbx_scene;
 
 namespace fbx {
 
+enum class MaterialMode { Preview, StandardSurface, OpenPBR };
+
 struct ImportOptions {
     AnimationOptions animation;
     bool skinning = true;
@@ -18,6 +20,7 @@ struct ImportOptions {
     bool cameras = true;
     bool lights = true;
     bool instancing = true;
+    MaterialMode materialMode = MaterialMode::OpenPBR;
 };
 
 PXR_NS::SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const ImportOptions& options,

@@ -1,35 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "AuthorPreviewSurface.h"
 
-#include "LayerAttribute.h"
-
-#include <pxr/usd/sdf/schema.h>
+#include "LayerShading.h"
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
 namespace fbx {
 
 namespace {
-
-SdfPrimSpecHandle MakeShader(const SdfPrimSpecHandle& parent, const std::string& name, const char* id)
-{
-    const auto shader = SdfPrimSpec::New(parent, name, SdfSpecifierDef, "Shader");
-    if (shader
-        && SetAttribute(shader, TfToken("info:id"), SdfValueTypeNames->Token, VtValue(TfToken(id)),
-            SdfVariabilityUniform)) {
-        return shader;
-    }
-    return {};
-}
-
-bool Connect(const SdfAttributeSpecHandle& destination, const SdfAttributeSpecHandle& source)
-{
-    if (!destination || !source) {
-        return false;
-    }
-    destination->GetConnectionPathList().GetExplicitItems().push_back(source->GetPath());
-    return true;
-}
 
 bool AuthorTexture(const SdfPrimSpecHandle& graph, const SdfAttributeSpecHandle& input,
     const Channel& channel, std::string_view uvName)

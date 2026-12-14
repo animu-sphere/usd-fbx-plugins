@@ -13,6 +13,8 @@ struct ufbx_node;
 
 namespace fbx {
 
+enum class MaterialMode;
+
 struct MeshMaterialBinding {
     PXR_NS::SdfPrimSpecHandle prim;
     const ufbx_node* node;
@@ -21,6 +23,6 @@ struct MeshMaterialBinding {
 };
 
 bool AuthorMaterials(const PXR_NS::SdfPrimSpecHandle& root, const std::vector<MeshMaterialBinding>& bindings,
-    const std::string& source, std::string& error);
+    MaterialMode mode, const std::string& source, std::string& error);
 
 } // namespace fbx

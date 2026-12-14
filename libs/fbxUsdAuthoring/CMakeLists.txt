@@ -4,6 +4,7 @@ add_library(fbxUsdAuthoring STATIC
     src/AuthorBlendShapes.cpp
     src/AuthorInstances.cpp
     src/AuthorMaterials.cpp
+    src/AuthorMaterialX.cpp
     src/AuthorMesh.cpp
     src/AuthorNode.cpp
     src/AuthorOptics.cpp
