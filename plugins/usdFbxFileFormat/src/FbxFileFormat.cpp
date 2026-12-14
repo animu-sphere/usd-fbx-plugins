@@ -58,6 +58,19 @@ public:
                 options.lights = value == "true";
             } else if (key == "instancing" && (value == "true" || value == "false")) {
                 options.instancing = value == "true";
+            } else if (key == "materialMode") {
+                if (value == "preview") {
+                    options.materialMode = fbx::MaterialMode::Preview;
+                } else if (value == "standardSurface") {
+                    options.materialMode = fbx::MaterialMode::StandardSurface;
+                } else if (value == "openpbr") {
+                    options.materialMode = fbx::MaterialMode::OpenPBR;
+                } else {
+                    TF_RUNTIME_ERROR(
+                        "FBX '%s' requires materialMode 'preview', 'standardSurface', or 'openpbr'",
+                        resolvedPath.c_str());
+                    return false;
+                }
             } else {
                 TF_RUNTIME_ERROR("FBX '%s' has an unknown or invalid file format argument '%s'",
                     resolvedPath.c_str(), key.c_str());

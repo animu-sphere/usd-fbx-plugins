@@ -2,6 +2,8 @@
 #include "TestCases.h"
 #include "TestSupport.h"
 
+#include <pxr/base/gf/matrix3d.h>
+#include <pxr/base/tf/errorMark.h>
 #include <pxr/usd/ar/asset.h>
 #include <pxr/usd/ar/resolver.h>
 #include <pxr/usd/ar/resolverScopedCache.h>
@@ -148,6 +150,164 @@ SdfAssetPath CheckEmbeddedTexture(const UsdStageRefPtr& stage, const SdfPath& ro
     return texture;
 }
 
+void CheckConnection(const UsdAttribute& destination, const SdfPath& source)
+{
+    SdfPathVector connections;
+    Check(destination.GetConnections(&connections) && connections == SdfPathVector{source},
+        destination.GetPath().GetText());
+}
+
+UsdShadeShader CheckMaterialXSurface(
+    const UsdStageRefPtr& stage, const SdfPath& path, const TfToken& expected)
+{
+    const TfToken mtlx("mtlx");
+    const auto graphPath = path.AppendChild(mtlx);
+    const auto graph = UsdShadeNodeGraph::Get(stage, graphPath);
+    const auto material = UsdShadeMaterial::Get(stage, path);
+    const auto surface = material.ComputeSurfaceSource(mtlx);
+    const auto preview = material.ComputeSurfaceSource();
+    TfToken id;
+    Check(graph && surface && surface.GetPath() == graphPath.AppendChild(TfToken("surface"))
+            && surface.GetIdAttr().Get(&id) && id == expected && preview && preview.GetIdAttr().Get(&id)
+            && id == TfToken("UsdPreviewSurface"),
+        "MaterialX terminal and Preview Surface fallback");
+    CheckConnection(
+        material.GetSurfaceOutput(mtlx).GetAttr(), graphPath.AppendProperty(TfToken("outputs:surface")));
+    CheckConnection(graph.GetOutput(TfToken("surface")).GetAttr(),
+        surface.GetPath().AppendProperty(TfToken("outputs:out")));
+    return surface;
+}
+
+void CheckMaterialXTextures(const UsdStageRefPtr& stage, const SdfPath& root)
+{
+    const TfToken openPBR("ND_open_pbr_surface_surfaceshader");
+    const auto paint =
+        CheckMaterialXSurface(stage, root.AppendPath(SdfPath("Materials/Material_0")), openPBR);
+    const auto graph = paint.GetPath().GetParentPath();
+    const auto tint = UsdShadeShader::Get(stage, graph.AppendChild(TfToken("base_colorTint")));
+    const auto image = UsdShadeShader::Get(stage, graph.AppendChild(TfToken("base_colorTexture")));
+    const auto uvTransform = UsdShadeShader::Get(stage, graph.AppendChild(TfToken("base_colorTransform")));
+    const auto uv = UsdShadeShader::Get(stage, graph.AppendChild(TfToken("base_colorPrimvar")));
+    CheckConnection(paint.GetInput(TfToken("base_color")).GetAttr(),
+        tint.GetPath().AppendProperty(TfToken("outputs:out")));
+    CheckConnection(
+        tint.GetInput(TfToken("in1")).GetAttr(), image.GetPath().AppendProperty(TfToken("outputs:out")));
+    CheckConnection(image.GetInput(TfToken("texcoord")).GetAttr(),
+        uvTransform.GetPath().AppendProperty(TfToken("outputs:out")));
+    CheckConnection(
+        uvTransform.GetInput(TfToken("in")).GetAttr(), uv.GetPath().AppendProperty(TfToken("outputs:out")));
+    GfMatrix3d matrix;
+    GfVec3f color;
+    std::string wrap, uvName;
+    SdfAssetPath path;
+    const auto file = image.GetInput(TfToken("file"));
+    Check(file.Get(&path) && path.GetAssetPath() == "./textures/swatch.png"
+            && file.GetAttr().GetColorSpace() == TfToken("srgb_texture")
+            && image.GetInput(TfToken("uaddressmode")).Get(&wrap) && wrap == "clamp"
+            && image.GetInput(TfToken("vaddressmode")).Get(&wrap) && wrap == "periodic"
+            && uv.GetInput(TfToken("geomprop")).Get(&uvName) && uvName == "Detail_Map"
+            && uvTransform.GetInput(TfToken("mat")).Get(&matrix)
+            && GfVec3d(0.5, 1, 1) * matrix == GfVec3d(0.125, 0.125, 1)
+            && tint.GetInput(TfToken("in2")).Get(&color) && color == GfVec3f(0.25f, 0.375f, 0.5f),
+        "MaterialX image, color space, wrapping, UV transform, and tint");
+    CheckImage(path.GetResolvedPath(), {64, 128, 192});
+    const auto alternateUv =
+        root.AppendPath(SdfPath("Materials/Material_0_1/mtlx/base_colorPrimvar.inputs:geomprop"));
+    Check(stage->GetAttributeAtPath(alternateUv).Get(&uvName) && uvName == "st",
+        "OpenPBR reuses material variants with mesh-specific UV names");
+
+    const auto coat = CheckMaterialXSurface(stage, root.AppendPath(SdfPath("Materials/Material_1")), openPBR);
+    const auto coatGraph = coat.GetPath().GetParentPath();
+    const auto normalMap = UsdShadeShader::Get(stage, coatGraph.AppendChild(TfToken("geometry_normalMap")));
+    TfToken id;
+    float opacity = 0;
+    Check(normalMap.GetIdAttr().Get(&id) && id == TfToken("ND_normalmap_float")
+            && coat.GetInput(TfToken("geometry_opacity")).Get(&opacity) && opacity == 0.75f
+            && !coat.GetInput(TfToken("transmission_weight")),
+        "Phong transparency maps to opacity, and tangent-space normals use the MaterialX normal map node");
+    CheckConnection(coat.GetInput(TfToken("geometry_normal")).GetAttr(),
+        normalMap.GetPath().AppendProperty(TfToken("outputs:out")));
+    const auto normalImage = coatGraph.AppendChild(TfToken("geometry_normalTexture"));
+    CheckConnection(
+        normalMap.GetInput(TfToken("in")).GetAttr(), normalImage.AppendProperty(TfToken("outputs:out")));
+    const auto normalFile = stage->GetAttributeAtPath(normalImage.AppendProperty(TfToken("inputs:file")));
+    Check(normalFile.Get(&path) && path.GetAssetPath() == "./look.fbx[images/1.png]"
+            && normalFile.GetColorSpace().IsEmpty(),
+        "MaterialX normal image resolves through the FBX package as data");
+    CheckImage(path.GetResolvedPath(), {128, 128, 255});
+    const auto metal =
+        CheckMaterialXSurface(stage, root.AppendPath(SdfPath("Materials/Material_2")), openPBR);
+    const auto roughnessImage =
+        metal.GetPath().GetParentPath().AppendChild(TfToken("specular_roughnessTexture"));
+    CheckConnection(metal.GetInput(TfToken("specular_roughness")).GetAttr(),
+        roughnessImage.AppendProperty(TfToken("outputs:out")));
+    Check(stage->GetAttributeAtPath(roughnessImage.AppendProperty(TfToken("inputs:file"))).Get(&path)
+            && path.GetAssetPath() == "./look.fbx[images/2.jpg]",
+        "MaterialX scalar image uses the embedded JPEG path");
+    CheckImage(path.GetResolvedPath(), {96, 96, 96});
+}
+
+void CheckNativeOpenPBR(const fs::path& fixtures, const fs::path& scratch)
+{
+    const auto file = (fixtures / "openpbr.fbx").string();
+    const auto stage = UsdStage::Open(file);
+    const SdfPath path("/Root/Materials/Material_0");
+    const TfToken openPBR("ND_open_pbr_surface_surfaceshader");
+    Check(stage && stage->GetDefaultPrim(), "open the native OpenPBR fixture");
+    CheckMaterialBinding(stage, SdfPath("/Root/Scene/Glass/Geometry/Mesh"), path);
+    const auto surface = CheckMaterialXSurface(stage, path, openPBR);
+    const std::array inputs{std::pair{"base_weight", 0.5f}, std::pair{"base_metalness", 0.125f},
+        std::pair{"specular_roughness", 0.25f}, std::pair{"specular_ior", 1.625f},
+        std::pair{"transmission_weight", 0.875f}, std::pair{"coat_weight", 0.25f},
+        std::pair{"coat_roughness", 0.125f}, std::pair{"emission_luminance", 8.0f},
+        std::pair{"geometry_opacity", 0.625f}};
+    for (const auto& [name, expected] : inputs) {
+        float value = 0;
+        Check(surface.GetInput(TfToken(name)).Get(&value) && value == expected, name);
+    }
+    GfVec3f color;
+    bool thinWalled = false;
+    Check(surface.GetInput(TfToken("base_color")).Get(&color) && color == GfVec3f(0.5f, 0.625f, 0.75f)
+            && surface.GetInput(TfToken("emission_color")).Get(&color)
+            && color == GfVec3f(0.125f, 0.25f, 0.5f)
+            && surface.GetInput(TfToken("transmission_color")).Get(&color) && color == GfVec3f(0.25f, 0.5f, 1)
+            && surface.GetInput(TfToken("geometry_thin_walled")).Get(&thinWalled) && thinWalled,
+        "native FBX color factors, transmission tint, and thin-wall setting");
+    CheckConnection(surface.GetInput(TfToken("geometry_opacity")).GetAttr(),
+        path.AppendPath(SdfPath("mtlx/geometry_opacityTexture.outputs:out")));
+    const auto standard =
+        UsdStage::Open(SdfLayer::CreateIdentifier(file, {{"materialMode", "standardSurface"}}));
+    Check(
+        standard && standard->GetRootLayer() != stage->GetRootLayer(), "material modes have distinct layers");
+    const auto standardSurface =
+        CheckMaterialXSurface(standard, path, TfToken("ND_standard_surface_surfaceshader"));
+    Check(standardSurface.GetInput(TfToken("opacity")).Get(&color) && color == GfVec3f(0.625f),
+        "Standard Surface uses a color opacity input");
+    CheckConnection(standardSurface.GetInput(TfToken("opacity")).GetAttr(),
+        path.AppendPath(SdfPath("mtlx/opacityConvert.outputs:out")));
+
+    const auto preview = UsdStage::Open(SdfLayer::CreateIdentifier(file, {{"materialMode", "preview"}}));
+    Check(preview && UsdShadeMaterial::Get(preview, path).GetSurfaceOutput()
+            && !preview->GetPrimAtPath(path.AppendChild(TfToken("mtlx"))),
+        "preview mode authors only the universal graph");
+    const auto explicitOpenPBR =
+        UsdStage::Open(SdfLayer::CreateIdentifier(file, {{"materialMode", "openpbr"}}));
+    Check(explicitOpenPBR && explicitOpenPBR->GetRootLayer() != stage->GetRootLayer(),
+        "explicit OpenPBR mode is accepted as a file format argument");
+    CheckMaterialXSurface(explicitOpenPBR, path, openPBR);
+    const TfErrorMark mark;
+    Check(!SdfLayer::FindOrOpen(file, {{"materialMode", "invalid"}}) && !mark.IsClean(),
+        "invalid material mode produces an error");
+    mark.Clear();
+
+    const auto exported = scratch / "openpbr.usdc";
+    Check(stage->GetRootLayer()->Export(exported.string()), "export OpenPBR to USDC");
+    const auto reopened = UsdStage::Open(exported.string());
+    Check(reopened && CheckMaterialXSurface(reopened, path, openPBR).GetInput(TfToken("transmission_weight")),
+        "reopen the OpenPBR graph from USDC");
+    fs::remove(exported);
+}
+
 } // namespace
 
 void CheckLookDevelopment(const fs::path& fixtures, const fs::path& scratch)
@@ -157,6 +317,8 @@ void CheckLookDevelopment(const fs::path& fixtures, const fs::path& scratch)
     const SdfPath root("/Root");
     const auto stage = UsdStage::Open(fixture.string());
     CheckLookBindings(stage, root);
+    CheckMaterialXTextures(stage, root);
+    CheckNativeOpenPBR(fixtures, scratch);
     const auto external = GetTexture(stage, root, "Materials/Material_0/preview/diffuseColorTexture", "sRGB");
     Check(external.GetAssetPath() == "./textures/swatch.png", "relative external texture path");
     CheckImage(external.GetResolvedPath(), {64, 128, 192});
@@ -173,6 +335,7 @@ void CheckLookDevelopment(const fs::path& fixtures, const fs::path& scratch)
         "compose textured FBX");
     for (const auto& prim : {ref, payload}) {
         CheckLookBindings(host, prim.GetPath());
+        CheckMaterialXTextures(host, prim.GetPath());
         CheckEmbeddedTexture(host, prim.GetPath());
         Check(GetTexture(host, prim.GetPath(), "Materials/Material_0/preview/diffuseColorTexture", "sRGB")
                 == external,
@@ -254,6 +417,8 @@ void CheckLookDevelopment(const fs::path& fixtures, const fs::path& scratch)
     CheckMaterialBinding(movedStage, SdfPath("/Root/Scene/Panel/Geometry/Mesh/Material_0"), paint);
     Check(!movedStage->GetPrimAtPath(paint.AppendPath(SdfPath("preview/diffuseColorTexture"))),
         "asset path outside the layer directory is omitted");
+    Check(!movedStage->GetPrimAtPath(paint.AppendPath(SdfPath("mtlx/base_colorTexture"))),
+        "MaterialX uses the same asset path validation");
     fs::remove_all(moveDir);
 }
 

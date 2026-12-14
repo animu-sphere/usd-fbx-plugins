@@ -45,7 +45,7 @@ These examples describe the intended workflow. Current coverage is tracked in th
 | Platforms | Validate Windows, Linux, and macOS in CI before making support claims. |
 | License | Consider Apache-2.0 and retain third-party licenses. |
 | File format | Verify supported ASCII and binary FBX versions with fixtures. |
-| Materials | Start with UsdPreviewSurface, then consider MaterialX and OpenPBR. |
+| Materials | MaterialX OpenPBR with a universal UsdPreviewSurface fallback. |
 | Animation | UsdGeom time samples and UsdSkel. |
 
 Use ufbx for parsing, FBX semantics, and animation evaluation. Verify the USD representation independently of ufbx's feature coverage. The Autodesk FBX SDK may be used as an independent reference evaluator. Record dependency revisions and licenses and keep network access out of the build.
@@ -112,7 +112,7 @@ A scene-wide variant set may eventually select stacks. Define the composition co
 
 ## 9. Materials and textures
 
-Use ufbx material interpretation and normalize only the parameters needed for standard shader networks. Start with UsdPreviewSurface, then consider MaterialX Standard Surface and OpenPBR Surface. Author multiple render contexts when needed.
+Use ufbx material interpretation and normalize only the parameters needed for standard shader networks. Author OpenPBR Surface in the MaterialX render context and UsdPreviewSurface in the universal context. Standard Surface is an alternative for the MaterialX context.
 
 Document Lambert and Phong approximations. Prefer explicit metallic and roughness inputs and preserve distinctions between opacity and transmission, texture color spaces, normal maps, UV sets, and texture transforms. Defer layered textures and arbitrary DCC shader graphs.
 
@@ -126,7 +126,7 @@ Define portable USD distribution separately. Embedded texture references may req
 
 ## 11. Format arguments
 
-The importer implements the three animation arguments, `skinning`, `blendShapes`, `cameras`, `lights`, and `instancing`. The remaining entries describe proposals for later milestones. [Animation options and timing](design/FBX_SEMANTICS.md#animation) · [Character options](design/FBX_SEMANTICS.md#characters) · [Blend shape options](design/FBX_SEMANTICS.md#blend-shapes) · [Scene options](design/FBX_SEMANTICS.md#cameras-and-lights)
+The importer implements the three animation arguments, `materialMode`, `skinning`, `blendShapes`, `cameras`, `lights`, and `instancing`. The remaining entries describe proposals for later milestones. [Material options](design/MATERIALS.md#materialx-mapping) · [Animation options and timing](design/FBX_SEMANTICS.md#animation) · [Character options](design/FBX_SEMANTICS.md#characters) · [Blend shape options](design/FBX_SEMANTICS.md#blend-shapes) · [Scene options](design/FBX_SEMANTICS.md#cameras-and-lights)
 
 | Argument | Proposed default | Purpose |
 |---|---|---|
@@ -134,7 +134,7 @@ The importer implements the three animation arguments, `skinning`, `blendShapes`
 | `animationStack` | `first` | Select a take. |
 | `sampleRate` | `source` | Select a sampling rate. |
 | `materials` | `true` | Load materials. |
-| `materialMode` | `preview` | Select a shader network. |
+| `materialMode` | `openpbr` | Select OpenPBR, Standard Surface, or Preview Surface. |
 | `skinning` | `true` | Author UsdSkel skinning. |
 | `blendShapes` | `true` | Author UsdSkel blend shapes. |
 | `cameras` and `lights` | `true` | Load scene elements. |

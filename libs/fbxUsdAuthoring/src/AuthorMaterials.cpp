@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "AuthorMaterials.h"
 
+#include "AuthorMaterialX.h"
 #include "AuthorPreviewSurface.h"
+#include "fbxUsdAuthoring/AuthorScene.h"
 #include "MaterialBinding.h"
 #include "MaterialChannels.h"
 #include "fbxCore/StringView.h"
@@ -15,6 +17,7 @@
 #include <map>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -26,44 +29,18 @@ constexpr std::size_t MaxMaterialPrims = 20'000;
 constexpr std::size_t MaxMaterialSubsets = 100'000;
 
 struct MaterialNetworks {
-    Channels channels;
-    std::map<UVNames, SdfPath> paths;
+    Channels preview;
+    std::vector<Channel> materialX;
+    std::map<std::pair<UVNames, std::vector<std::string_view>>, SdfPath> paths;
 };
 
 using UVLookup = std::unordered_map<std::string_view, std::string_view>;
 
-SdfPath GetMaterial(const SdfPrimSpecHandle& scope, const ufbx_material& material, const UVLookup& uvLookup,
-    std::string_view defaultUV, const std::string& source, std::map<uint32_t, MaterialNetworks>& materials,
-    std::size_t& remaining, std::string& error)
+void ResolveUVs(std::span<const Channel> channels, const UVLookup& uvLookup, std::string_view defaultUV,
+    std::span<std::string_view> uvNames)
 {
-    if (material.name.length > 1024) {
-        error = "material name exceeds 1024 bytes";
-        return {};
-    }
-    const auto [it, inserted] = materials.try_emplace(material.typed_id);
-    auto& networks = it->second;
-    if (inserted) {
-        networks.channels = MakeChannels(material);
-        for (auto& channel : networks.channels) {
-            if (!IsFinite(channel)) {
-                error = "invalid Preview Surface value on FBX material '"
-                    + std::string(ToStringView(material.name)) + "'";
-                return {};
-            }
-            if (!channel.texture) {
-                continue;
-            }
-            channel.source = GetTextureSource(*channel.texture, source);
-            if (channel.source.assetPath.empty()) {
-                TF_WARN("FBX '%s' material '%s' uses an unsupported %s texture", source.c_str(),
-                    material.name.data, channel.name.data());
-            }
-        }
-    }
-
-    UVNames uvNames{};
-    for (std::size_t i = 0; i < networks.channels.size(); ++i) {
-        const auto& channel = networks.channels[i];
+    for (std::size_t i = 0; i < channels.size(); ++i) {
+        const auto& channel = channels[i];
         if (!channel.source.assetPath.empty()) {
             const auto requested = ToStringView(channel.texture->uv_set);
             const auto uv = uvLookup.find(requested);
@@ -74,6 +51,51 @@ SdfPath GetMaterial(const SdfPrimSpecHandle& scope, const ufbx_material& materia
             }
         }
     }
+}
+
+SdfPath GetMaterial(const SdfPrimSpecHandle& scope, const ufbx_material& material, MaterialMode mode,
+    const UVLookup& uvLookup, std::string_view defaultUV, const std::string& source,
+    std::map<uint32_t, MaterialNetworks>& materials, std::size_t& remaining, std::string& error)
+{
+    if (material.name.length > 1024) {
+        error = "material name exceeds 1024 bytes";
+        return {};
+    }
+    const auto [it, inserted] = materials.try_emplace(material.typed_id);
+    auto& networks = it->second;
+    if (inserted) {
+        networks.preview = MakeChannels(material);
+        if (mode != MaterialMode::Preview) {
+            networks.materialX = MakeMaterialXChannels(material, mode, networks.preview);
+        }
+        std::unordered_map<const ufbx_texture*, TextureSource> textures;
+        for (const auto channels :
+            {std::span<Channel>(networks.preview), std::span<Channel>(networks.materialX)}) {
+            for (auto& channel : channels) {
+                if (!IsFinite(channel)) {
+                    error = "invalid material value for " + std::string(channel.name) + " on FBX material '"
+                        + std::string(ToStringView(material.name)) + "'";
+                    return {};
+                }
+                if (!channel.texture) {
+                    continue;
+                }
+                const auto [texture, isNew] = textures.try_emplace(channel.texture);
+                if (isNew) {
+                    texture->second = GetTextureSource(*channel.texture, source);
+                    if (texture->second.assetPath.empty()) {
+                        TF_WARN("FBX '%s' material '%s' uses an unsupported %s texture", source.c_str(),
+                            material.name.data, channel.name.data());
+                    }
+                }
+                channel.source = texture->second;
+            }
+        }
+    }
+    std::pair<UVNames, std::vector<std::string_view>> uvNames{
+        {}, std::vector<std::string_view>(networks.materialX.size())};
+    ResolveUVs(networks.preview, uvLookup, defaultUV, uvNames.first);
+    ResolveUVs(networks.materialX, uvLookup, defaultUV, uvNames.second);
     const auto existing = networks.paths.find(uvNames);
     if (existing != networks.paths.end()) {
         return existing->second;
@@ -83,32 +105,41 @@ SdfPath GetMaterial(const SdfPrimSpecHandle& scope, const ufbx_material& materia
         return {};
     }
     --remaining;
-    for (std::size_t i = 0; i < networks.channels.size(); ++i) {
-        const auto& channel = networks.channels[i];
-        if (!channel.source.assetPath.empty() && uvNames[i].empty()) {
-            TF_WARN("FBX '%s' material '%s' has no matching UV set for its %s texture", source.c_str(),
-                material.name.data, channel.name.data());
+    std::unordered_set<const ufbx_texture*> missingUVs;
+    const auto warnMissingUVs = [&](std::span<const Channel> channels,
+                                    std::span<const std::string_view> names) {
+        for (std::size_t i = 0; i < channels.size(); ++i) {
+            const auto& channel = channels[i];
+            if (!channel.source.assetPath.empty() && names[i].empty()
+                && missingUVs.insert(channel.texture).second) {
+                TF_WARN("FBX '%s' material '%s' has no matching UV set for its %s texture", source.c_str(),
+                    material.name.data, channel.name.data());
+            }
         }
-    }
+    };
+    warnMissingUVs(networks.preview, uvNames.first);
+    warnMissingUVs(networks.materialX, uvNames.second);
     std::string name = "Material_" + std::to_string(material.typed_id);
     if (!networks.paths.empty()) {
         name += "_" + std::to_string(networks.paths.size());
     }
     const auto prim = SdfPrimSpec::New(scope, name, SdfSpecifierDef, "Material");
-    if (!prim || !AuthorNetwork(prim, networks.channels, uvNames)) {
+    if (!prim || !AuthorNetwork(prim, networks.preview, uvNames.first)
+        || (mode != MaterialMode::Preview
+            && !AuthorMaterialX(prim, mode, networks.materialX, uvNames.second))) {
         error = "could not author FBX material at " + scope->GetPath().GetString() + "/" + name;
         return {};
     }
     const auto sourceName = std::string(ToStringView(material.name));
     prim->SetInfo(SdfFieldKeys->DisplayName, VtValue(sourceName));
     prim->SetCustomData("fbxSourceName", VtValue(sourceName));
-    return networks.paths.emplace(uvNames, prim->GetPath()).first->second;
+    return networks.paths.emplace(std::move(uvNames), prim->GetPath()).first->second;
 }
 
 } // namespace
 
 bool AuthorMaterials(const SdfPrimSpecHandle& root, const std::vector<MeshMaterialBinding>& bindings,
-    const std::string& source, std::string& error)
+    MaterialMode mode, const std::string& source, std::string& error)
 {
     SdfPrimSpecHandle scope;
     VtValue bindingMetadata;
@@ -177,8 +208,8 @@ bool AuthorMaterials(const SdfPrimSpecHandle& root, const std::vector<MeshMateri
         }
         const auto defaultUV = uvNames.empty() ? std::string_view{} : uvNames.front();
         for (const auto& [slot, faces] : facesByMaterial) {
-            const auto material = GetMaterial(scope, *node.materials.data[slot], uvLookup, defaultUV, source,
-                materials, remainingMaterials, error);
+            const auto material = GetMaterial(scope, *node.materials.data[slot], mode, uvLookup, defaultUV,
+                source, materials, remainingMaterials, error);
             if (material.IsEmpty()
                 || !BindMaterial(binding.prim, material, bindingMetadata, direct, slot, faces, error)) {
                 return false;

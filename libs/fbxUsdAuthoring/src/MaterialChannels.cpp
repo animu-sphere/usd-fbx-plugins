@@ -2,6 +2,7 @@
 #include "MaterialChannels.h"
 
 #include "fbxCore/Numeric.h"
+#include "fbxUsdAuthoring/AuthorScene.h"
 #include "ufbx.h"
 
 #include <pxr/base/gf/vec3f.h>
@@ -48,12 +49,17 @@ Channel ColorChannel(
         GfVec4f(map.has_value ? 1.0f : fallback), GfVec4f(tint[0], tint[1], tint[2], 1.0f)};
 }
 
+Channel FloatChannel(std::string_view name, float value, const ufbx_texture* texture = nullptr)
+{
+    return {name, SdfValueTypeNames->Float, VtValue(value), texture, GfVec4f(value)};
+}
+
 Channel ScalarChannel(std::string_view name, double value, const ufbx_texture* texture)
 {
     // Check finiteness before clamping so infinity cannot become an authored value.
     const float scalar =
         std::isfinite(value) ? float(std::clamp(value, 0.0, 1.0)) : std::numeric_limits<float>::quiet_NaN();
-    return {name, SdfValueTypeNames->Float, VtValue(scalar), texture, GfVec4f(scalar)};
+    return FloatChannel(name, scalar, texture);
 }
 
 } // namespace
@@ -79,6 +85,83 @@ Channels MakeChannels(const ufbx_material& material)
         Channel{"normal", SdfValueTypeNames->Normal3f, VtValue(), EnabledTexture(pbr.normal_map),
             GfVec4f(0.5f, 0.5f, 1.0f, 1.0f), GfVec4f(2), GfVec4f(-1)},
     };
+}
+
+std::vector<Channel> MakeMaterialXChannels(const ufbx_material& material, MaterialMode mode, Channels common)
+{
+    const auto& pbr = material.pbr;
+    const bool openPBR = mode == MaterialMode::OpenPBR;
+    const bool nativeOpenPBR = material.shader_type == UFBX_SHADER_OPENPBR_MATERIAL;
+    const bool lambert = material.shader_type == UFBX_SHADER_FBX_LAMBERT;
+    const bool legacy = lambert || material.shader_type == UFBX_SHADER_FBX_PHONG;
+    auto& [base, emission, metalness, roughness, opacity, normal] = common;
+    const ufbx_material_map noFactor{};
+    base.name = "base_color";
+    emission.name = "emission_color";
+    metalness.name = openPBR ? "base_metalness" : "metalness";
+    roughness.name = "specular_roughness";
+    opacity.name = openPBR ? "geometry_opacity" : "opacity";
+    normal.name = openPBR ? "geometry_normal" : "normal";
+    if (nativeOpenPBR) {
+        base = ColorChannel("base_color", pbr.base_color, noFactor, 0.8f);
+        emission = ColorChannel("emission_color", pbr.emission_color, noFactor, 1.0f);
+        // ufbx maps the native OpenPBR bump slot here, which can contain a height map.
+        normal.texture = nullptr;
+    }
+
+    std::vector<Channel> channels;
+    channels.reserve(19);
+    for (auto& channel : common) {
+        channels.push_back(std::move(channel));
+    }
+    const auto addUnit = [&](std::string_view name, const ufbx_material_map& map, double fallback) {
+        const auto* texture = EnabledTexture(map);
+        if (!map.feature_disabled && (map.has_value || texture)) {
+            channels.push_back(ScalarChannel(name, Scalar(map, fallback), texture));
+        }
+    };
+    const auto addColor = [&](std::string_view name, const ufbx_material_map& map) {
+        if (!map.feature_disabled && (map.has_value || EnabledTexture(map))) {
+            channels.push_back(ColorChannel(name, map, noFactor, 1.0f));
+        }
+    };
+
+    double emissionStrength = 1.0;
+    if (nativeOpenPBR) {
+        addUnit(openPBR ? "base_weight" : "base", pbr.base_factor, 1.0);
+        emissionStrength = Scalar(pbr.emission_factor, 0.0);
+        // ufbx multiplies luminance by the stored weight, which is zero when that property is omitted.
+        const auto* luminance = ufbx_find_prop(&material.props, "3dsMax|Parameters|emission_luminance");
+        if (luminance && !ufbx_find_prop(&material.props, "3dsMax|Parameters|emission_weight")) {
+            emissionStrength = luminance->value_real;
+        }
+    }
+    channels.push_back(
+        FloatChannel(openPBR ? "emission_luminance" : "emission", FiniteFloat(emissionStrength)));
+    addUnit(openPBR ? "base_diffuse_roughness" : "diffuse_roughness", pbr.diffuse_roughness, 0.0);
+    if (lambert) {
+        channels.push_back(FloatChannel(openPBR ? "specular_weight" : "specular", 0.0f));
+    } else {
+        addUnit(openPBR ? "specular_weight" : "specular", pbr.specular_factor, 1.0);
+        addColor("specular_color", pbr.specular_color);
+    }
+    if (pbr.specular_ior.has_value && !pbr.specular_ior.feature_disabled) {
+        channels.push_back(FloatChannel(
+            openPBR ? "specular_ior" : "specular_IOR", FiniteFloat(pbr.specular_ior.value_real)));
+    }
+    // ufbx also fills these two fields from legacy transparency, already used as opacity above.
+    if (!legacy) {
+        addUnit(openPBR ? "transmission_weight" : "transmission", pbr.transmission_factor, 0.0);
+        addColor("transmission_color", pbr.transmission_color);
+    }
+    addUnit(openPBR ? "coat_weight" : "coat", pbr.coat_factor, 0.0);
+    addColor("coat_color", pbr.coat_color);
+    addUnit("coat_roughness", pbr.coat_roughness, 0.1);
+    if (material.features.thin_walled.is_explicit) {
+        channels.push_back({openPBR ? "geometry_thin_walled" : "thin_walled", SdfValueTypeNames->Bool,
+            VtValue(material.features.thin_walled.enabled), nullptr, GfVec4f(0)});
+    }
+    return channels;
 }
 
 bool IsFinite(const Channel& channel)

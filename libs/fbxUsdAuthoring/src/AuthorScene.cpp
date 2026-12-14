@@ -91,7 +91,7 @@ SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const ImportOptions& options
         }
         if (!AuthorChildren(scenePrim, sourceRoot, budget, options, bindings, instances, tracks, error)
             || !AuthorInstances(root, scene, instances, budget, error)
-            || !AuthorMaterials(root, bindings.materials, source, error)
+            || !AuthorMaterials(root, bindings.materials, options.materialMode, source, error)
             || (!bindings.nodePaths.empty()
                 && !AuthorSkins(root, scenePrim->GetPath(), scene, bindings.deformations, bindings.nodePaths,
                     source, seconds.size(), skeletons, error))

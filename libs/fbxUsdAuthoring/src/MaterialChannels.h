@@ -9,10 +9,13 @@
 
 #include <array>
 #include <string_view>
+#include <vector>
 
 struct ufbx_material;
 
 namespace fbx {
+
+enum class MaterialMode;
 
 struct Channel {
     std::string_view name;
@@ -28,6 +31,7 @@ struct Channel {
 using Channels = std::array<Channel, 6>;
 
 Channels MakeChannels(const ufbx_material& material);
+std::vector<Channel> MakeMaterialXChannels(const ufbx_material& material, MaterialMode mode, Channels common);
 bool IsFinite(const Channel& channel);
 
 } // namespace fbx

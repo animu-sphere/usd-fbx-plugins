@@ -1,6 +1,6 @@
 # OpenUSD FBX Plugins
 
-Open FBX as a read-only OpenUSD layer using ufbx. The importer maps node transforms, polygon meshes, normals, UV sets, Preview Surface materials, animated linear skinning, animated blend shapes, cameras, and lights to standard USD schemas. Compatible meshes share native USD prototypes. Geometry binds to shared materials under `/Root/Materials`, with texture graphs under each material's `preview` NodeGraph. It supports editing through USD references, payloads, and overrides. [Materials and textures](docs/design/MATERIALS.md)
+Open FBX as a read-only OpenUSD layer using ufbx. The importer maps node transforms, polygon meshes, normals, UV sets, materials, animated linear skinning, animated blend shapes, cameras, and lights to standard USD schemas. Compatible meshes share native USD prototypes. Geometry binds to shared materials under `/Root/Materials`. Materials use OpenPBR Surface in the `mtlx` NodeGraph and provide a universal Preview Surface in the `preview` NodeGraph. The importer supports editing through USD references, payloads, and overrides. [Materials and textures](docs/design/MATERIALS.md)
 
 **Prim path change in v0.6.1.** FBX models now live under `/Root/Scene`, and the shared mesh sources moved to `/Root/__Prototypes`. References and payloads that target the `/Root` default prim keep their target. Update overrides and explicit paths to its descendants as needed. [v0.6.1 migration notes](docs/releases/v0.6.1.md)
 
@@ -27,6 +27,8 @@ print(stage.GetDefaultPrim().GetPath())  # /Root
 ```sh
 usdcat tests/fixtures/triangle.fbx -o triangle.usda
 ```
+
+Set `materialMode=standardSurface` to use MaterialX Standard Surface or `materialMode=preview` to author only the universal graph. MaterialX rendering requires a consumer that supports the authored MaterialX node definitions. [Material options and mapping](docs/design/MATERIALS.md#materialx-mapping)
 
 Animated FBX files select the first take by default. Use Sdf file format arguments to select a take or sampling rate. [Animation options and timing](docs/design/FBX_SEMANTICS.md#animation)
 
