@@ -20,6 +20,14 @@ namespace fbx::test {
 
 namespace {
 
+void CheckStackMetadata(const SdfLayerHandle& layer, unsigned int selected)
+{
+    auto data = layer->GetCustomLayerData();
+    Check(data["fbxAnimationStacks"] == VtValue(VtStringArray({"Travel", "Turn Left"}))
+            && data["fbxAnimationStackIndex"] == VtValue(selected),
+        "animation stacks in source order and selected index");
+}
+
 void CheckAnimationSamples(
     const UsdStageRefPtr& stage, const SdfPath& path, const std::vector<double>& expected)
 {
@@ -73,6 +81,8 @@ void CheckAnimation(const fs::path& fixture, const fs::path& scratch)
             && metadata->GetTimeCodesPerSecond() == 30 && metadata->GetFramesPerSecond() == 30,
         "metadata-only animation timing");
 
+    CheckStackMetadata(metadata, 0);
+    CheckStackMetadata(stage->GetRootLayer(), 0);
     const SdfPath mover("/Root/Scene/Mover");
     const auto travel = UsdStage::Open(
         SdfLayer::CreateIdentifier(file, {{"sampleRate", "20"}, {"animationStack", "Travel"}}));
@@ -89,6 +99,7 @@ void CheckAnimation(const fs::path& fixture, const fs::path& scratch)
     Check(turn && turn->GetStartTimeCode() == -3.75 && turn->GetEndTimeCode() == 0
             && turn->GetRootLayer() != travel->GetRootLayer(),
         "named take with negative start");
+    CheckStackMetadata(turn->GetRootLayer(), 1);
     CheckAnimationSamples(turn, mover, {-3.75, -1.875, 0});
     const double diagonal = std::sqrt(0.5);
     Check(GfIsClose(WorldPosition(turn, mover, {100, 0, 0}, -1.875), {1 + diagonal, 0, -diagonal}, 1e-9),
@@ -119,12 +130,16 @@ void CheckAnimation(const fs::path& fixture, const fs::path& scratch)
 
     const auto exported = scratch / "animation-export.usda";
     Check(stage->GetRootLayer()->Export(exported.string()), "animated USDA export");
-    CheckTravelAnimation(UsdStage::Open(exported.string()));
+    const auto reopened = UsdStage::Open(exported.string());
+    CheckTravelAnimation(reopened);
+    CheckStackMetadata(reopened->GetRootLayer(), 0);
     fs::remove(exported);
 
-    const std::array<SdfLayer::FileFormatArguments, 5> invalidArgs{
-        {{{"animation", "yes"}}, {{"animationStack", "Missing"}}, {{"sampleRate", "0"}},
-            {{"sampleRate", "30fps"}}, {{"sampleRate", "1000000"}}}};
+    const std::array<SdfLayer::FileFormatArguments, 11> invalidArgs{{{{"animation", "yes"}},
+        {{"animationStack", "Missing"}}, {{"sampleRate", "0"}}, {{"sampleRate", "30fps"}},
+        {{"sampleRate", "1000000"}}, {{"animationStackIndex", "-1"}}, {{"animationStackIndex", "2"}},
+        {{"animationStackIndex", "1x"}}, {{"animationStackIndex", "4294967296"}},
+        {{"animationStackIndex", ""}}, {{"animationStackIndex", "0"}, {"animationStack", "first"}}}};
     for (const auto& args : invalidArgs) {
         const TfErrorMark mark;
         Check(!SdfLayer::FindOrOpen(file, args) && !mark.IsClean(), "invalid animation option is diagnosed");
@@ -134,6 +149,15 @@ void CheckAnimation(const fs::path& fixture, const fs::path& scratch)
     const auto contents = ReadFile(fixture);
     CheckInvalidScene(scratch, contents, "AnimStack::Turn Left", "AnimStack::Travel",
         "ambiguous animation stack", {{"animationStack", "Travel"}});
+    auto duplicate = contents;
+    duplicate.replace(duplicate.find("Turn Left"), 9, "Travel");
+    const auto duplicatePath = scratch / "duplicate-takes.fbx";
+    WriteFile(duplicatePath, duplicate);
+    const auto indexed = UsdStage::Open(SdfLayer::CreateIdentifier(
+        duplicatePath.string(), {{"animationStackIndex", "1"}, {"sampleRate", "16"}}));
+    Check(indexed && indexed->GetStartTimeCode() == -3.75, "select second of two identically named stacks");
+    CheckAnimationSamples(indexed, mover, {-3.75, -1.875, 0});
+    fs::remove(duplicatePath);
     CheckInvalidScene(scratch, contents, "17319809250", "0", "invalid animation stack time range");
     CheckInvalidScene(scratch, contents, "a: 1,2.5", "a: 1,0", "at time code 11.250000");
 

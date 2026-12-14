@@ -3,6 +3,8 @@
 
 #include "fbxCore/LoadScene.h"
 
+#include <cstdint>
+#include <optional>
 #include <vector>
 
 struct ufbx_anim_stack;
@@ -12,6 +14,7 @@ namespace fbx {
 struct AnimationOptions {
     bool enabled = true;
     std::string stack = "first";
+    std::optional<std::uint32_t> stackIndex;
     double sampleRate = 0.0; // Use the source frame rate.
 };
 

@@ -131,7 +131,8 @@ The importer implements the three animation arguments, `materialMode`, `skinning
 | Argument | Proposed default | Purpose |
 |---|---|---|
 | `animation` | `true` | Load animation. |
-| `animationStack` | `first` | Select a take. |
+| `animationStack` | `first` | Select a take by name. |
+| `animationStackIndex` | unset | Select a take by zero-based index instead of name. |
 | `sampleRate` | `source` | Select a sampling rate. |
 | `materials` | `true` | Load materials. |
 | `materialMode` | `openpbr` | Select OpenPBR, Standard Surface, or Preview Surface. |

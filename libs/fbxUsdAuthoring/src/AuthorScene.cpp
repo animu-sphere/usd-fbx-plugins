@@ -11,7 +11,11 @@
 #include "SceneDiagnostics.h"
 #include "SceneTransform.h"
 
+#include "fbxCore/StringView.h"
+
 #include <pxr/base/tf/errorMark.h>
+#include <pxr/base/vt/array.h>
+#include <pxr/base/vt/dictionary.h>
 #include <pxr/usd/usdGeom/tokens.h>
 
 PXR_NAMESPACE_USING_DIRECTIVE
@@ -44,6 +48,14 @@ SdfLayerRefPtr AuthorScene(const ufbx_scene& scene, const ImportOptions& options
     layer->SetField(rootPath, UsdGeomTokens->metersPerUnit, 1.0);
     layer->SetDefaultPrim(RootName);
     if (animation.stack) {
+        VtStringArray names(scene.anim_stacks.count);
+        for (const auto* stack : scene.anim_stacks) {
+            names[stack->typed_id] = ToStringView(stack->name);
+        }
+        VtDictionary data;
+        data["fbxAnimationStacks"] = VtValue(names);
+        data["fbxAnimationStackIndex"] = VtValue(animation.stack->typed_id);
+        layer->SetCustomLayerData(data);
         layer->SetFramesPerSecond(animation.framesPerSecond);
         layer->SetTimeCodesPerSecond(animation.framesPerSecond);
         layer->SetStartTimeCode(animation.start * animation.framesPerSecond);

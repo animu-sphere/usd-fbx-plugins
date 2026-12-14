@@ -177,6 +177,64 @@ Objects: {
             a: 2
         }
     }
+    AnimationStack: 400, "AnimStack::Reverse", "" {
+        Properties70: {
+            P: "LocalStart", "KTime", "Time", "", 0
+            P: "LocalStop", "KTime", "Time", "", 9237231600
+        }
+    }
+    AnimationLayer: 401, "AnimLayer::BaseLayer", "" {
+    }
+    AnimationCurveNode: 402, "AnimCurveNode::DeformPercent", "" {
+        Properties70: {
+            P: "d|DeformPercent", "Number", "", "A", 20
+        }
+    }
+    AnimationCurve: 403, "AnimCurve::", "" {
+        Default: 20
+        KeyVer: 4008
+        KeyTime: *2 {
+            a: 0,9237231600
+        }
+        KeyValueFloat: *2 {
+            a: 20,40
+        }
+        KeyAttrFlags: *1 {
+            a: 4
+        }
+        KeyAttrDataFloat: *4 {
+            a: 0,0,0,0
+        }
+        KeyAttrRefCount: *1 {
+            a: 2
+        }
+    }
+    AnimationCurveNode: 404, "AnimCurveNode::R", "" {
+        Properties70: {
+            P: "d|X", "Number", "", "A", 0
+            P: "d|Y", "Number", "", "A", 0
+            P: "d|Z", "Number", "", "A", 0
+        }
+    }
+    AnimationCurve: 405, "AnimCurve::", "" {
+        Default: 0
+        KeyVer: 4008
+        KeyTime: *2 {
+            a: 0,9237231600
+        }
+        KeyValueFloat: *2 {
+            a: 0,-90
+        }
+        KeyAttrFlags: *1 {
+            a: 4
+        }
+        KeyAttrDataFloat: *4 {
+            a: 0,0,0,0
+        }
+        KeyAttrRefCount: *1 {
+            a: 2
+        }
+    }
 }
 Connections: {
     C: "OO",200,100
@@ -200,4 +258,11 @@ Connections: {
     C: "OO",304,301
     C: "OP",304,101,"Lcl Rotation"
     C: "OP",305,304,"d|Z"
+    C: "OO",401,400
+    C: "OO",402,401
+    C: "OP",402,261,"DeformPercent"
+    C: "OP",403,402,"d|DeformPercent"
+    C: "OO",404,401
+    C: "OP",404,101,"Lcl Rotation"
+    C: "OP",405,404,"d|Z"
 }
