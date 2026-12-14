@@ -77,14 +77,14 @@ jobs:
           matrix="$(ost ci matrix --json --lane main | jq -ec '
             [.data.cells[] | select(.kind == "workspace" and .verify == "test") |
               . + {
-                release_platform: (.require_openusd | split("/") | .[1:3] | join("-")),
+                package_cell: ((.require_openusd | split("/") | .[1:3]) + [.profile] | join("-")),
                 host_packages_apt: ((.host_packages.apt // []) | join(" "))
-              }] | select(length > 0 and length == (unique_by(.release_platform) | length))
+              }] | select(length > 0 and length == (unique_by(.package_cell) | length))
               | {include: .}')"
           printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
 
   build:
-    name: Build ${{ matrix.release_platform }}
+    name: Build ${{ matrix.package_cell }}
     needs: preflight
     runs-on: ${{ matrix.runs_on }}
     strategy:
@@ -161,22 +161,14 @@ jobs:
           licenses=release-unpacked/plugin/resources/usdFbxFileFormat/licenses
           cmp LICENSE "$licenses/LICENSE"
           cmp third_party/ufbx/LICENSE "$licenses/ufbx/LICENSE"
-          ost plugin run "$BUNDLE" "${target[@]}" --no-inject --plugin-path release-unpacked -- \
-            usdchecker "$GITHUB_WORKSPACE/tests/fixtures/static-scene-binary.fbx"
-          ost plugin run "$BUNDLE" "${target[@]}" --no-inject --plugin-path release-unpacked -- \
-            usdchecker "$GITHUB_WORKSPACE/tests/fixtures/look.fbx"
-          ost plugin run "$BUNDLE" "${target[@]}" --no-inject --plugin-path release-unpacked -- \
-            usdchecker "$GITHUB_WORKSPACE/tests/fixtures/animation.fbx"
-          ost plugin run "$BUNDLE" "${target[@]}" --no-inject --plugin-path release-unpacked -- \
-            usdchecker "$GITHUB_WORKSPACE/tests/fixtures/skinning.fbx"
-          ost plugin run "$BUNDLE" "${target[@]}" --no-inject --plugin-path release-unpacked -- \
-            usdchecker "$GITHUB_WORKSPACE/tests/fixtures/blend-shapes.fbx"
-          ost plugin run "$BUNDLE" "${target[@]}" --no-inject --plugin-path release-unpacked -- \
-            usdchecker "$GITHUB_WORKSPACE/tests/fixtures/scene.fbx"
+          for fixture in static-scene-binary look animation skinning blend-shapes scene; do
+            ost plugin run "$BUNDLE" "${target[@]}" --no-inject --plugin-path release-unpacked -- \
+              usdchecker "$GITHUB_WORKSPACE/tests/fixtures/$fixture.fbx"
+          done
       - name: Upload the tested package
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
-          name: package-${{ matrix.release_platform }}
+          name: package-${{ matrix.package_cell }}
           path: release-package/
           if-no-files-found: error
           overwrite: true

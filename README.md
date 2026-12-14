@@ -50,7 +50,7 @@ Use `cameras=false` or `lights=false` to omit those scene elements. Use `instanc
 
 With an OpenStrata CY2026 `usd` runtime for OpenUSD 26.08 installed, use `ost build` and `ost test` at the workspace root, or `ost plugin build plugins/usdFbxFileFormat` for a staged plugin bundle.
 
-The [release workflow](.github/workflows/release.yml) builds packages for Linux x86_64, macOS arm64, and Windows x86_64 against pinned OpenStrata runtimes. See [GitHub Packages](https://github.com/orgs/animu-sphere/packages/container/package/usd-fbx-plugins) for published packages and the [release process](docs/architecture/WORKSPACE.md#releases) for package pins and dry runs.
+The [release workflow](.github/workflows/release.yml) builds `usd` packages for Linux x86_64, macOS arm64, and Windows x86_64, plus a Windows x86_64 `lookdev` package for OpenStrata Formations. See [GitHub Packages](https://github.com/orgs/animu-sphere/packages/container/package/usd-fbx-plugins) for published packages and the [release process](docs/architecture/WORKSPACE.md#releases) for package pins and dry runs.
 
 See the [capability matrix](docs/compatibility/CAPABILITY_MATRIX.md) for tested coverage, the [workspace guide](docs/architecture/WORKSPACE.md) for build and runtime details, and the [roadmap](docs/ROADMAP.md) for later milestones.
 
