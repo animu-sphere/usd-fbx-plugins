@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "AuthorScene.h"
+#include "fbxUsdAuthoring/AuthorScene.h"
 #include "ReadAssetScene.h"
 
 #include <pxr/base/tf/diagnostic.h>

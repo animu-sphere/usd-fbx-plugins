@@ -2,8 +2,8 @@
 #include "AuthorBlendShapes.h"
 
 #include "LayerAttribute.h"
-#include "Numeric.h"
-#include "StringView.h"
+#include "fbxCore/Numeric.h"
+#include "fbxCore/StringView.h"
 #include "ufbx.h"
 
 #include <pxr/base/tf/stringUtils.h>

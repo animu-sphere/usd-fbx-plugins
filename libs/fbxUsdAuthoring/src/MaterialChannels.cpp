@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "MaterialChannels.h"
 
-#include "Numeric.h"
+#include "fbxCore/Numeric.h"
 #include "ufbx.h"
 
 #include <pxr/base/gf/vec3f.h>

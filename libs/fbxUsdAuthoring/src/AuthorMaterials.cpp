@@ -4,7 +4,7 @@
 #include "AuthorPreviewSurface.h"
 #include "MaterialBinding.h"
 #include "MaterialChannels.h"
-#include "StringView.h"
+#include "fbxCore/StringView.h"
 #include "TextureSource.h"
 #include "ufbx.h"
 

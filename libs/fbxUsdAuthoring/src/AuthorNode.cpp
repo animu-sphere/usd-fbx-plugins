@@ -4,12 +4,12 @@
 #include "AuthorAnimation.h"
 #include "AuthorMesh.h"
 #include "AuthorOptics.h"
-#include "AuthorScene.h"
+#include "fbxUsdAuthoring/AuthorScene.h"
 #include "LayerAttribute.h"
 #include "PrimNaming.h"
 #include "SceneBindings.h"
 #include "SceneTransform.h"
-#include "StringView.h"
+#include "fbxCore/StringView.h"
 
 #include <pxr/base/tf/stringUtils.h>
 #include <pxr/base/vt/array.h>

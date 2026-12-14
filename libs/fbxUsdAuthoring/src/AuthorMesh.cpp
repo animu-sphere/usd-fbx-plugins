@@ -2,10 +2,10 @@
 #include "AuthorMesh.h"
 
 #include "LayerAttribute.h"
-#include "Numeric.h"
+#include "fbxCore/Numeric.h"
 #include "PrimNaming.h"
 #include "SceneBindings.h"
-#include "StringView.h"
+#include "fbxCore/StringView.h"
 #include "ufbx.h"
 
 #include <pxr/base/gf/vec2f.h>

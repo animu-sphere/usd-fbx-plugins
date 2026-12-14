@@ -2,7 +2,7 @@
 #include "AuthorOptics.h"
 
 #include "LayerAttribute.h"
-#include "Numeric.h"
+#include "fbxCore/Numeric.h"
 #include "ufbx.h"
 
 #include <pxr/base/gf/vec2f.h>

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "AuthorScene.h"
+#include "fbxUsdAuthoring/AuthorScene.h"
 
 #include "AuthorAnimation.h"
 #include "AuthorBlendShapes.h"

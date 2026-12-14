@@ -8,6 +8,8 @@
 | `plugins/usdFbxFileFormat` | Register the file format and package resolver, acquire the ArAsset, validate arguments, and publish complete layer data. |
 | `tests` | Exercise the public USD entry points with project-authored fixtures and a memory-backed test resolver. |
 
+Each internal library puts headers that other workspace targets use under `include/<library>/` and implementation files under `src/`. `fbxUsdAuthoring` exposes `fbxUsdAuthoring/AuthorScene.h` to the file format plugin. Its other headers live with their implementations under `src/`.
+
 ```text
 usdFbxFileFormat  (SHARED)
 ├── Fbx::UsdAuthoring  (fbxUsdAuthoring, STATIC)

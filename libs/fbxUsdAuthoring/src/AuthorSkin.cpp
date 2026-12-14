@@ -3,7 +3,7 @@
 
 #include "LayerAttribute.h"
 #include "SceneTransform.h"
-#include "StringView.h"
+#include "fbxCore/StringView.h"
 
 #include <pxr/base/tf/diagnostic.h>
 #include <pxr/usd/sdf/layer.h>

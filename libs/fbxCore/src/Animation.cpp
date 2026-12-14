@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "Animation.h"
+#include "fbxCore/Animation.h"
 
-#include "StringView.h"
+#include "fbxCore/StringView.h"
 #include "ufbx.h"
 
 #include <algorithm>
