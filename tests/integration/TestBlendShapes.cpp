@@ -136,6 +136,17 @@ void CheckBlendShapes(const fs::path& fixture, const fs::path& scratch)
     CheckBlendShapePoints(host, reference.GetPath(), 27, 1.0f, true, endpoint, offset);
     CheckBlendShapePoints(host, payload.GetPath(), 27, 1.0f, true, endpoint, offset);
 
+    // Reverse ends at frame 6. At 60 fps with a 15-frame offset this coincides
+    // with Smile's endpoint, but the jaw turns -90 degrees with a half smile.
+    const auto reverse = SdfLayer::CreateIdentifier(file, {{"animationStackIndex", "1"}});
+    const auto other = host->OverridePrim(SdfPath("/Parent/Reverse"));
+    Check(other.GetPayloads().AddPayload(reverse, SdfPath(), SdfLayerOffset(15)),
+        "compose a second take of the same character");
+    const std::array<GfVec3d, 3> halfSmile = {{{2, -0.1, 0}, {2, -1.1, 0.3}, {3, -0.15, 0}}};
+    CheckBlendShapePoints(host, other.GetPath(), 15, 0.25f, true, defaults, offset);
+    CheckBlendShapePoints(host, other.GetPath(), 27, 0.5f, true, halfSmile, offset);
+    CheckBlendShapePoints(host, reference.GetPath(), 27, 1.0f, true, endpoint, offset);
+
     const auto exported = scratch / "blend-shapes.usdc";
     Check(stage->GetRootLayer()->Export(exported.string()), "export facial animation to USDC");
     CheckBlendShapePoints(UsdStage::Open(exported.string()), root, 13.5, 1.0f, true, endpoint);

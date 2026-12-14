@@ -12,7 +12,7 @@
 | [v0.6.1 Prim layout](releases/v0.6.1.md) | Preserve the model hierarchy under `/Root/Scene` and give generated resources fixed paths under `/Root`. |
 | [v0.6.2 Internal Architecture Refactoring](releases/v0.6.2.md) | Separate scene and material authoring responsibilities and organize integration tests by feature while preserving FBX conversion results. |
 | [v0.7.0 Advanced materials](releases/v0.7.0.md) | MaterialX OpenPBR and Standard Surface, with documented FBX approximations. |
-| v0.8.0 Motion interoperability | Multiple takes and motion interoperability tests. |
+| [v0.8.0 Motion interoperability](releases/v0.8.0.md) | Multiple takes and motion interoperability tests. |
 | v0.9.0 Production hardening | Security, performance, and wider DCC and runtime coverage. |
 | v1.0.0 Stable import | Public contracts, regression tests, and verified distribution artifacts. |
 

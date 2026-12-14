@@ -7,6 +7,7 @@
 #include <pxr/usd/ar/resolver.h>
 #include <pxr/usd/sdf/fileFormat.h>
 
+#include <charconv>
 #include <cmath>
 #include <locale>
 #include <sstream>
@@ -28,7 +29,13 @@ public:
     bool Read(SdfLayer* layer, const std::string& resolvedPath, bool metadataOnly) const override
     {
         fbx::ImportOptions options;
-        for (const auto& [key, value] : layer->GetFileFormatArguments()) {
+        const auto& args = layer->GetFileFormatArguments();
+        if (args.count("animationStack") && args.count("animationStackIndex")) {
+            TF_RUNTIME_ERROR(
+                "FBX '%s' accepts only one of animationStack and animationStackIndex", resolvedPath.c_str());
+            return false;
+        }
+        for (const auto& [key, value] : args) {
             if (key == "target" && value == GetTarget().GetString()) {
                 continue;
             }
@@ -36,6 +43,15 @@ public:
                 options.animation.enabled = value == "true";
             } else if (key == "animationStack" && !value.empty()) {
                 options.animation.stack = value;
+            } else if (key == "animationStackIndex") {
+                const auto end = value.data() + value.size();
+                const auto result =
+                    std::from_chars(value.data(), end, options.animation.stackIndex.emplace());
+                if (result.ec != std::errc{} || result.ptr != end) {
+                    TF_RUNTIME_ERROR(
+                        "FBX '%s' requires a non-negative integer animationStackIndex", resolvedPath.c_str());
+                    return false;
+                }
             } else if (key == "sampleRate" && value == "source") {
                 options.animation.sampleRate = 0.0;
             } else if (key == "sampleRate") {

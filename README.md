@@ -30,14 +30,16 @@ usdcat tests/fixtures/triangle.fbx -o triangle.usda
 
 Set `materialMode=standardSurface` to use MaterialX Standard Surface or `materialMode=preview` to author only the universal graph. MaterialX rendering requires a consumer that supports the authored MaterialX node definitions. [Material options and mapping](docs/design/MATERIALS.md#materialx-mapping)
 
-Animated FBX files select the first take by default. Use Sdf file format arguments to select a take or sampling rate. [Animation options and timing](docs/design/FBX_SEMANTICS.md#animation)
+Animated FBX files select the first take by default. Select a take by name with `animationStack` or by zero-based position with `animationStackIndex`. Read the names before opening a stage to distinguish duplicate takes. [Animation options and timing](docs/design/FBX_SEMANTICS.md#animation)
 
 ```python
 from pxr import Sdf, Usd
 
-asset = Sdf.Layer.CreateIdentifier(
-    "tests/fixtures/animation.fbx", {"animationStack": "Turn Left", "sampleRate": "16"}
-)
+path = "tests/fixtures/animation.fbx"
+metadata = Sdf.Layer.OpenAsAnonymous(path, metadataOnly=True)
+print(list(metadata.customLayerData.get("fbxAnimationStacks", [])))  # ['Travel', 'Turn Left']
+
+asset = Sdf.Layer.CreateIdentifier(path, {"animationStackIndex": "1", "sampleRate": "16"})
 stage = Usd.Stage.Open(asset)
 print(stage.GetStartTimeCode(), stage.GetEndTimeCode())  # -3.75 0.0
 ```

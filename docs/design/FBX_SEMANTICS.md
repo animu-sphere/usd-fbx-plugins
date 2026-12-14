@@ -20,7 +20,12 @@ The importer evaluates one FBX animation stack, also called a take, per USD laye
 |---|---|---|
 | `animation` | `true` | Use `false` to open the static pose and skip loading animation curves. With animation disabled, stack selection and sampling settings have no effect. |
 | `animationStack` | `first` | `first` selects the first stack in the FBX file. Other values match a stack name exactly and case-sensitively. An absent or ambiguous name fails the read. |
+| `animationStackIndex` | unset | Use a zero-based decimal index in source order. An out-of-range index fails when animation is enabled. Supplying both selectors always fails. |
 | `sampleRate` | `source` | `source` uses the FBX frame rate. A positive finite number sets the samples per second. |
+
+When a take is selected, the layer's `customLayerData` includes `fbxAnimationStacks` (a string array in source order) and `fbxAnimationStackIndex` (the selected unsigned index). Metadata-only reads expose the same keys without sampling motion. Both keys are absent for static imports. Use the index for duplicate or empty names and for a take literally named `first`. Recheck indices after re-exporting an FBX because the exporter may reorder stacks.
+
+To play different takes together, create a separate layer identifier for each take and reference or payload each identifier at a different prim path. Exporting an imported layer preserves the list as source metadata and includes motion samples only for the selected take.
 
 The selected stack's local range, or its reference range when ufbx finds no local range, determines playback. A range reported as zero to zero uses the earliest and latest keys of the selected stack when keys are present. Both endpoints are sampled, including a stop between steps. Sampling starts at the source start time and advances in seconds at the chosen rate. USD time codes equal source seconds multiplied by the FBX frame rate, which is authored as both `framesPerSecond` and `timeCodesPerSecond`. This preserves negative starts, nonzero starts, and subframes. Files without stacks open with the static pose and USD's default timing.
 

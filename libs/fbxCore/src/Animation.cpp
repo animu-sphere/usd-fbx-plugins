@@ -42,7 +42,13 @@ bool SelectAnimation(
     if (!options.enabled) {
         return true;
     }
-    if (options.stack == "first") {
+    if (options.stackIndex) {
+        if (*options.stackIndex >= scene.anim_stacks.count) {
+            error = "animationStackIndex " + std::to_string(*options.stackIndex) + " is out of range";
+            return false;
+        }
+        animation.stack = scene.anim_stacks.data[*options.stackIndex];
+    } else if (options.stack == "first") {
         if (!scene.anim_stacks.count) {
             return true;
         }
