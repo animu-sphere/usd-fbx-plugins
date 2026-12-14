@@ -19,7 +19,16 @@ set_target_properties(FbxTestResolver PROPERTIES
 set(FBX_TEST_RESOLVER_NAME "${CMAKE_SHARED_MODULE_PREFIX}FbxTestResolver${CMAKE_SHARED_MODULE_SUFFIX}")
 configure_file(integration/resolverPlugInfo.json.in "${resolver_dir}/plugInfo.json" @ONLY)
 
-add_executable(fbxIntegration integration/Import.cpp)
+add_executable(fbxIntegration
+    integration/Import.cpp
+    integration/TestAnimation.cpp
+    integration/TestBlendShapes.cpp
+    integration/TestComposition.cpp
+    integration/TestGeometry.cpp
+    integration/TestMaterials.cpp
+    integration/TestScene.cpp
+    integration/TestSkinning.cpp
+    integration/TestSupport.cpp)
 target_compile_features(fbxIntegration PRIVATE cxx_std_20)
 target_link_libraries(fbxIntegration PRIVATE Fbx::OpenUSD Threads::Threads)
 if(TARGET Fbx::OpenUSDImaging)

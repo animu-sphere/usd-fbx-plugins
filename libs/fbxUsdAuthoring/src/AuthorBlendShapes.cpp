@@ -2,6 +2,8 @@
 #include "AuthorBlendShapes.h"
 
 #include "LayerAttribute.h"
+#include "fbxCore/Numeric.h"
+#include "fbxCore/StringView.h"
 #include "ufbx.h"
 
 #include <pxr/base/tf/stringUtils.h>
@@ -11,7 +13,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -24,11 +25,6 @@ struct BlendShapeBudget {
     std::size_t attributeBytes = 256 * 1024 * 1024;
     std::size_t evaluations = 10'000'000;
 };
-
-bool FitsFloat(double value)
-{
-    return std::abs(value) <= std::numeric_limits<float>::max();
-}
 
 bool ReadWeight(const ufbx_blend_channel& channel, double primaryWeight, float& result)
 {
@@ -173,7 +169,7 @@ bool AuthorChannel(const ufbx_blend_channel& channel, const MeshDeformBinding& b
         error = "blend shape name exceeds 1024 bytes";
         return false;
     }
-    const std::string sourceName(name.data, name.length);
+    const std::string sourceName(ToStringView(name));
     const auto stem = sourceName.empty() ? "BlendShape" : TfMakeValidIdentifier(sourceName);
     const auto targetName = stem + "_" + std::to_string(names.size());
     const auto prim = SdfPrimSpec::New(binding.mesh, targetName, SdfSpecifierDef, "BlendShape");

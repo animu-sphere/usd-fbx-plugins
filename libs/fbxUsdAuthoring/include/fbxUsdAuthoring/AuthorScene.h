@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include "Animation.h"
+#include "fbxCore/Animation.h"
 
 #include <pxr/usd/sdf/layer.h>
 

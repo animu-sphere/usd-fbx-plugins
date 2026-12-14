@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-#include "EmbeddedImage.h"
+#include "fbxCore/EmbeddedImage.h"
 
 #include "ufbx.h"
 

@@ -2,6 +2,7 @@
 #include "AuthorOptics.h"
 
 #include "LayerAttribute.h"
+#include "fbxCore/Numeric.h"
 #include "ufbx.h"
 
 #include <pxr/base/gf/vec2f.h>
@@ -14,7 +15,6 @@
 
 #include <array>
 #include <cmath>
-#include <limits>
 
 PXR_NAMESPACE_USING_DIRECTIVE
 
@@ -24,11 +24,6 @@ namespace {
 double Length(const ufbx_vec3& value)
 {
     return std::hypot(value.x, value.y, value.z);
-}
-
-bool FitsFloat(double value)
-{
-    return std::abs(value) <= std::numeric_limits<float>::max();
 }
 
 bool PositiveFloat(double value)
