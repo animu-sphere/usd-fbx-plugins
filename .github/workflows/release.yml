@@ -55,6 +55,19 @@ jobs:
           print(f"version={version}")
           PY
       - uses: ./.github/actions/bootstrap-ost
+      - name: Validate the plugin manifest version
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          inspect_status=0
+          report="$(ost plugin inspect "$BUNDLE" --expect-version "$RELEASE_VERSION" --json)" || inspect_status=$?
+          # A clean checkout lacks the staged library and plugInfo.json.
+          if (( inspect_status != 0 && inspect_status != 5 )); then
+            exit "$inspect_status"
+          fi
+          jq -e --arg version "$RELEASE_VERSION" '.data.version == $version' <<< "$report" > /dev/null
       - name: Use the main CI runtime matrix
         id: matrix
         shell: bash
